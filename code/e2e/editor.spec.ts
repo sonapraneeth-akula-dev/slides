@@ -546,7 +546,7 @@ test('one feature tour action opens the latest edition without overwriting edits
   await expect(page.locator('#open-demo')).toHaveText('Explore latest feature tour');
   await page.locator('#open-demo').click();
   await expect(page.locator('#editor-page')).toBeVisible();
-  await expect(page.locator('.preview-card')).toHaveCount(22);
+  await expect(page.locator('.preview-card')).toHaveCount(23);
   await expect(page.locator('#source')).toHaveValue(/# Bundled feature tour: [a-f0-9]{64}/);
   await expect(page.locator('.preview-card[data-slide-id="welcome"] .slide-cover-image img')).toBeVisible();
   await expect(page.locator('.preview-card[data-slide-id="diagram"] .special-fence svg')).toBeVisible();
@@ -567,7 +567,7 @@ test('one feature tour action opens the latest edition without overwriting edits
   await page.locator('#open-demo').click();
   await expect(page.locator('#editor-page')).toBeVisible();
   await expect(page.locator('#source')).toHaveValue(/# My personalized tour/);
-  await expect(page.locator('.preview-card')).toHaveCount(22);
+  await expect(page.locator('.preview-card')).toHaveCount(23);
   await page.locator('#home').click();
   await expect(page.locator('#library-page')).toBeVisible();
   const olderText = (await readFile(original, 'utf8')).replace(
@@ -575,11 +575,11 @@ test('one feature tour action opens the latest edition without overwriting edits
   await writeFile(original, olderText);
   await page.locator('#open-demo').click();
   await expect(page.locator('#editor-page')).toBeVisible();
-  await expect(page.locator('.preview-card')).toHaveCount(22);
+  await expect(page.locator('.preview-card')).toHaveCount(23);
   await expect(page.locator('#source-file')).toContainText('Slides-Feature-Tour-2.mdx');
   await expect(page.locator('#source')).toHaveValue(/# A reveal and private notes/);
   await expect(page.locator('#source')).toHaveValue(/Mermaid renders this left-to-right flow from idea to presentation/);
-  expect((await page.locator('#source').inputValue()).match(/^:::notes$/gm)).toHaveLength(22);
+  expect((await page.locator('#source').inputValue()).match(/^:::notes$/gm)).toHaveLength(23);
   expect(await readFile(original, 'utf8')).toBe(olderText);
   await page.locator('#home').click();
   await expect(page.locator('#library-page')).toBeVisible();
@@ -757,7 +757,7 @@ test('presenter fits charts and Mermaid, shows private notes, and groups legible
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(origin);
   await page.locator('#open-demo').click();
-  await expect(page.locator('.preview-card')).toHaveCount(22);
+  await expect(page.locator('.preview-card')).toHaveCount(23);
   await expect(page.locator('#present')).toBeEnabled();
   await page.locator('#present').click();
   await page.locator('#jump').selectOption('diagram');
@@ -1881,6 +1881,18 @@ test('framed <Panels> render side-by-side linked headers, fitted visuals/tables,
   await page.locator('#present').click();
   await page.locator('#jump').selectOption('portal-panels');
   await expect(page.locator('#stage .showcase-panel')).toHaveCount(2);
+  await page.locator('#jump').selectOption('inference-optimization');
+  await expect(page.locator('#stage .slide-banner .banner-stat')).toHaveCount(3);
+  await expect(page.locator('#stage .component-card[data-accent="top"]')).toHaveCount(2);
+  await expect(page.locator('#stage .note-box')).toHaveCount(8);
+  await expect(page.locator('#stage .flow-board[data-variant="compact"] .flow-step')).toHaveCount(6);
+  await expect(page.locator('#stage .component-card[data-variant="strip"] .card-col')).toHaveCount(4);
+  const bannerFit = await page.locator('#stage').evaluate(el => ({
+    overflowY: el.scrollHeight > el.clientHeight + 1,
+    overflowX: el.scrollWidth > el.clientWidth + 1,
+  }));
+  expect(bannerFit).toEqual({ overflowY: false, overflowX: false });
+  await page.locator('#jump').selectOption('portal-panels');
   const [audience] = await Promise.all([context.waitForEvent('page'), page.locator('#local-audience').click()]);
   await expect(audience.locator('head link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
   await expect(audience.locator('#audience-stage .showcase-panel')).toHaveCount(2);

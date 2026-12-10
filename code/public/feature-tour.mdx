@@ -458,6 +458,113 @@ Place Step cards directly inside Flow without Lane wrappers to build a horizonta
 Panels and Panel frame side-by-side screenshots, portal views, or tables with a linked header bar and a persistent tip/caption strip along the bottom.
 :::
 
+::slide{id="inference-optimization" section="Diagrams" title="Inference Optimization: Turning 1–2% Idle GPUs into Tensor-Core Speed" metadataTopLeft="none" metadataBottomLeft="none" metadataBottomRight="none"}
+<Banner tag="01 / 03 · INFERENCE OPTIMIZATION" kicker="HOW AGENT DIAGNOSED IDLE GPUS & SILENT CPU FALLBACKS" title="Inference Optimization: Turning 1–2% Idle GPUs into Tensor-Core Speed">
+<Stat tone="teal" value="1–2% → 30–40%" label="MM GPU Util Target" />
+<Stat tone="blue" value="2.9× / 18.6×" label="825M DLIS / T4 QPS" />
+<Stat tone="amber" value="7.5× + 1.5×" label="CULR CPU Fix + TRT" />
+</Banner>
+
+<Cards columns="2">
+<Card tone="blue" accent="top" num="1" title="MM DLIS Endpoint: Why Were GPUs Sitting at 1–2% Util?" badge="PR #7433581" badgetone="muted" badgerow="right">
+<Box tone="red">
+<Status tone="red">THE PROBLEM:</Status> 100+ GPUs ran at <Status tone="red">1–2% GPU utilization</Status> (taking 6–8h per run). Team suspected ONNX FusedGemm CPU fallback, so GPU hardware sat 98% starved waiting for batches.
+</Box>
+<Box tone="amber">
+<Status tone="amber">AGENT INSIGHT — Disproved Myth:</Status> Inspected all 280 ONNX nodes — found **0 FusedGemm** ops. Actual GPU math took **<1 ms**; >95% of time was lost before the GPU:
+
+**1) Python GIL Thread Storm:** Each ad sends **1,536 ASCII floats** (768 text + 768 image). Spawning 48–96 Python threads on a 3-core pod to `.split(' ')` 786K floats serialized on 1 GIL.
+
+**2) Redundant 2-Pass Graph + 5 ms Stall:** 31 heads ran **twice** (124 tiny GEMMs) + unreachable `BS=[128,512]`.
+</Box>
+<Box tone="blue" title="ARCHITECTURE & AGENT FIX — How 1,536-Dim Input Unlocks 30–40%+ GPU Util">
+<Flow variant="compact" tone="blue">
+<Step title="1,536-Dim Input / Ad" tone="slate">
+<Badge tone="blue">Text [768]</Badge> <Badge tone="teal">Image [768]</Badge>
+
+Pass 1: [Text || Img] (MM)
+Pass 2: ['AdTitle' || Img] (IO)
+</Step>
+<Step title="Fix 1: GIL-Free C++ Parser" tone="blue">
+orjson + 3-thread OpenMP
+std::from_chars → pinned
+FP32 DMA (0 Python objs,
+217 MB/s/pod, 0.0 diff)
+</Step>
+<Step title="Fix 2: 1-Pass 2-GEMM FP16" tone="teal">
+Stack [2N × 1,536] × W1_cat
+[47,616 × 1,536] + baddbmm:
+124 GEMMs → 2 Tensor-Core
+GEMMs (<0.3 ms, 1× HBM)
+</Step>
+</Flow>
+
+Fix 3 — Dynamic Coalescing: Aligning Triton preferred_batch_size=[2..64] (1.5 ms delay) with Parallelism=16 feeds continuous full batches so GPU compute rises from 1–2% toward 30–40%+ under multi-stream load.
+</Box>
+<Box tone="green">
+<Status tone="green">OUTCOME: 2.93× faster</Status> on 825.8M prod DLIS A/B (5h 55m → 2h 13m, <Status tone="green">8.6×</Status> lower p50 latency) & <Status tone="green">18.6×</Status> per-GPU QPS in Polaris QOaaS (896 → 16,638/s/GPU, 1-ULP exact parity).
+</Box>
+</Card>
+
+<Card tone="teal" accent="top" num="2" title="CULR-v8 TensorRT: Silent FusedGemm CPU Fallback" badge="PR #7189559" badgetone="muted" badgerow="right">
+<Box tone="red">
+<Status tone="red">THE PROBLEM:</Status> CULR-v8 GPU serving suffered <Status tone="red">37–156 ms latency</Status> and high host CPU load even on GPU pods. Unclear how much gain required a full **TensorRT** migration vs. a hidden graph defect.
+</Box>
+<Box tone="amber">
+<Status tone="amber">AGENT INSIGHT — Graph Provenance Forensics:</Status> Traced all 2,456 ONNX ops and proved **7 of 10 prod CULR models** were exported from a **CPU-only ORT 1.14.1 session**:
+
+**1) 66 CPU-Only FusedGemm Nodes Baked In:** CUDA Execution Provider lacks `com.microsoft:FusedGemm` → silently fell back to CPU **66 times per forward pass** (68–83% of wall time!).
+
+**2) PCIe Ping-Pong:** Forced **199 FP16↔FP32 Casts** (69.3M weights/call) + **67 GPU↔CPU copies**.
+</Box>
+<Box tone="teal" title="DECOMPOSED FIX — Separating Graph Surgery (0 Env Change) vs. TensorRT">
+<Flow variant="compact" tone="teal">
+<Step title="Prod ONNX (CPU Trap)" tone="red">
+66 FusedGemm on CPU
+67 GPU↔CPU syncs
+B=1: 36.8 ms | B=64: 155.8 ms
+</Step>
+<Step title="Step 1: Unfuse FusedGemm" tone="blue">
+Split → Gemm + Tanh
+100% CUDA EP, 0 flips
+B=1: 4.9 ms (7.5×) | B=64: 80 ms
+(75–95% of total savings!)
+</Step>
+<Step title="Step 2: TensorRT 10.4 FP16" tone="teal">
+2,456 ops → 383 TRT kernels
++1.4–1.5× extra at B=4..64
+B=1: 2.7 ms | B=64: 55.2 ms
+(pre-cached engine)
+</Step>
+</Flow>
+
+Agent Nuance & Numerical Proof: Flagged 111–148s cold pod TRT rebuild risk (/tmp/trt_cache) and mathematically proved all 4 threshold flips in 1.022M H100 rows = 1 FP16 ULP (2⁻¹¹) at non-representable θ = 0.97.
+</Box>
+<Box tone="green">
+<Status tone="green">OUTCOME: 2×–7.5× speedup</Status> from zero-risk ONNX unfuse alone, plus <Status tone="green">4.6× P50 / 6.9× P99</Status> with TensorRT on H100 across 1.022M PA/TA/DSA rows (<Status tone="green">99.99902%</Status> decision parity).
+</Box>
+</Card>
+</Cards>
+
+<Card tone="teal" variant="strip" sidelabel="HOW AGENT|DROVE THE|INSIGHT" columns="4">
+<Col title="1. Disproved Wrong Hypotheses Fast">
+Audited 280 MM & 2,456 CULR ONNX ops in minutes — proving MM had 0 FusedGemm while catching 66 silent CPU FusedGemm ops in 7/10 CULR models.
+</Col>
+<Col title="2. Full-Stack Bottleneck Isolation">
+Connected Python GIL thread storms, Triton dynamic-batch timeouts, and PCIe FP16↔FP32 cast ping-pong instead of blindly tuning GPU configs.
+</Col>
+<Col title="3. Built Zero-Drift Low-Level Fixes">
+Authored GIL-free C++17 OpenMP parser, 1-pass [2N×1,536] 2-GEMM fusion, and unfuse_fusedgemm.py with startup 1-ULP self-tests.
+</Col>
+<Col title="4. End-to-End Parity & Fleet Proof">
+Ran Polaris QOaaS, 1.022M H100 TRT parity (proving 2⁻¹¹ ULP math), and 825.8M prod DLIS A/B benchmarks unattended.
+</Col>
+</Card>
+
+:::notes
+Two-column architectural teardown banner layout combining full-bleed dark KPI header, top-accented numbered cards, semantic note boxes, inline compact 3-step flows, and a bottom 4-column takeaway strip.
+:::
+
 ::slide{id="reveal" section="Presenting"}
 # A reveal and private notes
 

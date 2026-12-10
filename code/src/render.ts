@@ -137,11 +137,30 @@ md.renderer.rules.fence = (tokens, index) => {
 };
 
 // Static MDX-style components: attributes are plain strings, never evaluated.
-const componentTag = /^<(Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow)((?:\s+[a-z]+="[^"<{}]*")*)\s*>$/;
+const componentTag = /^<(Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow)((?:\s+[a-z]+="[^"<{}]*")*)\s*>$/;
 const arrowTag = /^<Arrow((?:\s+[a-z]+="[^"<{}]*")+)\s*\/>$/;
+const statTag = /^<Stat((?:\s+[a-z]+="[^"<{}]*")+)\s*\/>$/;
 const calloutTypes: Record<string, string> = { note: 'Note', tip: 'Tip', warning: 'Warning' };
 const cardTones = new Set(['blue', 'teal', 'green', 'amber', 'red', 'purple', 'dark']);
 const splitRatios = new Set(['50-50', '56-44', '58-42', '48-52', '60-40', '40-60']);
+md.block.ruler.before('fence', 'banner_stat', (state, start, _end, silent) => {
+  const text = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim();
+  const match = statTag.exec(text);
+  if (!match) return false;
+  const attrs = Object.fromEntries([...match[1].matchAll(/([a-z]+)="([^"]*)"/g)].map(item => [item[1], item[2]]));
+  if (!attrs.value && !attrs.label) return false;
+  if (silent) return true;
+  const token = state.push('banner_stat', 'div', 0);
+  token.meta = attrs;
+  token.map = [start, start + 1];
+  state.line = start + 1;
+  return true;
+}, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
+md.renderer.rules.banner_stat = (tokens, index) => {
+  const meta = tokens[index].meta as Record<string, string>;
+  const tone = ['teal', 'blue', 'amber', 'green', 'red', 'purple'].includes(meta.tone) ? meta.tone : 'teal';
+  return `<div class="banner-stat" data-tone="${tone}"><div class="banner-stat-value">${escapeHtml(meta.value || '')}</div><div class="banner-stat-label">${escapeHtml(meta.label || '')}</div></div>`;
+};
 md.block.ruler.before('fence', 'flow_arrow', (state, start, _end, silent) => {
   const text = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim();
   const match = arrowTag.exec(text);
@@ -191,28 +210,48 @@ md.block.ruler.before('fence', 'component', (state, start, end, silent) => {
 }, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
 md.renderer.rules.component_open = (tokens, index) => {
   const { info: name, meta } = tokens[index] as { info: string; meta: Record<string, string> };
+  if (name === 'Banner') {
+    const tagHtml = meta.tag ? `<span class="banner-tag">${escapeHtml(meta.tag)}</span>` : '';
+    const kickerHtml = meta.kicker ? `<span class="banner-kicker">${escapeHtml(meta.kicker)}</span>` : '';
+    const eyebrowRow = tagHtml || kickerHtml ? `<div class="slide-banner-eyebrow">${tagHtml}${kickerHtml}</div>` : '';
+    const titleHtml = meta.title ? `<h1 class="banner-title">${escapeHtml(meta.title)}</h1>` : '';
+    return `<header class="slide-banner"><div class="slide-banner-main">${eyebrowRow}${titleHtml}</div><div class="slide-banner-stats">`;
+  }
+  if (name === 'Box') {
+    const toneAttr = cardTones.has(meta.tone) && meta.tone !== 'dark' ? ` data-tone="${meta.tone}"` : '';
+    const titleHtml = meta.title ? `<p class="note-box-title">${escapeHtml(meta.title)}</p>` : '';
+    return `<div class="note-box"${toneAttr}>${titleHtml}`;
+  }
   if (name === 'Cards') {
     const cols = ['2', '3', '4'].includes(meta.columns) ? ` data-columns="${meta.columns}"` : '';
     return `<div class="component-cards"${cols}>`;
   }
   if (name === 'Card') {
     const toneAttr = cardTones.has(meta.tone) ? ` data-tone="${meta.tone}"` : '';
+    const accentAttr = meta.accent === 'top' ? ' data-accent="top"' : '';
+    const variantAttr = meta.variant === 'strip' ? ' data-variant="strip"' : '';
+    const sideLabelHtml = meta.sidelabel
+      ? `<div class="card-sidelabel">${meta.sidelabel.split('|').map(part => `<span>${escapeHtml(part.trim())}</span>`).join('')}</div>`
+      : '';
     const eyebrowHtml = meta.eyebrow ? `<div class="card-eyebrow">${escapeHtml(meta.eyebrow)}</div>` : '';
     const statHtml = meta.stat ? `<div class="card-stat">${escapeHtml(meta.stat)}</div>` : '';
     const badgeTone = meta.badgetone && ['red', 'amber', 'blue', 'green', 'teal', 'purple', 'muted'].includes(meta.badgetone)
       ? meta.badgetone
       : (meta.tone && meta.tone !== 'dark' ? meta.tone : 'blue');
     const badgePill = meta.badge ? `<span class="ui-badge" data-tone="${escapeHtml(badgeTone)}">${escapeHtml(meta.badge)}</span>` : '';
+    const numHtml = meta.num ? `<span class="card-num">${escapeHtml(meta.num)}</span>` : '';
     const titleEl = meta.title ? `<p class="component-title">${escapeHtml(meta.title)}</p>` : '';
-    const headerBlock = badgePill && meta.badgerow === 'inline'
-      ? `<div class="card-head-inline">${badgePill}${titleEl}</div>`
-      : `${badgePill ? `<div class="card-badge-top">${badgePill}</div>` : ''}${titleEl}`;
+    const headerBlock = meta.badgerow === 'right' || numHtml
+      ? `<div class="card-head-bar"><div class="card-head-left">${numHtml}${titleEl}</div>${badgePill}</div>`
+      : badgePill && meta.badgerow === 'inline'
+        ? `<div class="card-head-inline">${badgePill}${titleEl}</div>`
+        : `${badgePill ? `<div class="card-badge-top">${badgePill}</div>` : ''}${titleEl}`;
     const orderedHead = meta.statpos === 'below'
       ? `${eyebrowHtml}${headerBlock}${statHtml}`
       : `${eyebrowHtml}${statHtml}${headerBlock}`;
     const subHtml = meta.subtitle ? `<div class="card-subtitle">${escapeHtml(meta.subtitle)}</div>` : '';
     const colsOpen = ['2', '3', '4'].includes(meta.columns) ? `<div class="card-cols" data-columns="${meta.columns}">` : '';
-    return `<section class="component-card"${toneAttr}>${orderedHead}${subHtml}${colsOpen}`;
+    return `<section class="component-card"${toneAttr}${accentAttr}${variantAttr}>${sideLabelHtml}${orderedHead}${subHtml}${colsOpen}`;
   }
   if (name === 'Col') {
     const titleHtml = meta.title ? `<p class="card-col-title">${escapeHtml(meta.title)}</p>` : '';
@@ -250,7 +289,7 @@ md.renderer.rules.component_open = (tokens, index) => {
   }
   if (name === 'Flow') {
     const layoutAttr = meta.layout === 'rows' ? ' data-layout="rows"' : '';
-    const variantAttr = meta.variant === 'plain' ? ' data-variant="plain"' : '';
+    const variantAttr = ['plain', 'compact'].includes(meta.variant) ? ` data-variant="${meta.variant}"` : '';
     const toneAttr = ['blue', 'teal'].includes(meta.tone) ? ` data-tone="${meta.tone}"` : '';
     return `<div class="flow-board"${layoutAttr}${variantAttr}${toneAttr}><div class="flow-lanes">`;
   }
@@ -264,7 +303,7 @@ md.renderer.rules.component_open = (tokens, index) => {
   }
   if (name === 'Step') {
     const idAttr = meta.id && /^[A-Za-z][\w-]*$/.test(meta.id) ? ` data-step-id="${escapeHtml(meta.id)}"` : '';
-    const toneAttr = (meta.tone === 'accent' || (cardTones.has(meta.tone) && meta.tone !== 'dark'))
+    const toneAttr = (meta.tone === 'accent' || meta.tone === 'slate' || (cardTones.has(meta.tone) && meta.tone !== 'dark'))
       ? ` data-tone="${meta.tone}"` : '';
     const numHtml = meta.num ? `<span class="flow-step-num">${escapeHtml(meta.num)}</span>` : '';
     const titleHtml = meta.title ? `<p class="flow-step-title">${escapeHtml(meta.title)}</p>` : '';
@@ -277,7 +316,8 @@ md.renderer.rules.component_open = (tokens, index) => {
 };
 md.renderer.rules.component_close = (tokens, index) => {
   const name = tokens[index].info;
-  if (name === 'Cards' || name === 'Panels' || name === 'Split' || name === 'Stack' || name === 'Steps' || name === 'Col' || name === 'SectionLabel' || name === 'BadgeList') return '</div>';
+  if (name === 'Banner') return '</div></header>';
+  if (name === 'Box' || name === 'Cards' || name === 'Panels' || name === 'Split' || name === 'Stack' || name === 'Steps' || name === 'Col' || name === 'SectionLabel' || name === 'BadgeList') return '</div>';
   if (name === 'Flow' || name === 'StepItem' || name === 'BadgeRow') return '</div></div>';
   if (name === 'Card') {
     const meta = (tokens[index].meta ?? {}) as Record<string, string>;
@@ -315,7 +355,7 @@ md.renderer.rules.mark_note = (tokens, index) => {
 };
 md.inline.ruler.before('escape', 'status_note', (state, silent) => {
   if (state.src.charCodeAt(state.pos) !== 0x3c) return false;
-  const match = /^<Status(?:\s+tone="(ok|accent|muted)")?\s*>([^<]{1,500})<\/Status>/.exec(state.src.slice(state.pos));
+  const match = /^<Status(?:\s+tone="(ok|accent|muted|red|amber|blue|green|teal|purple)")?\s*>([^<]{1,500})<\/Status>/.exec(state.src.slice(state.pos));
   if (!match) return false;
   if (!silent) {
     const token = state.push('status_note', '', 0);

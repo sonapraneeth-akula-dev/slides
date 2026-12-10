@@ -155,7 +155,7 @@ Direct body with no heading
     const source = await readFile(join(process.cwd(), 'public', 'feature-tour.mdx'), 'utf8');
     const compiled = compileDeck(source);
     expect(compiled.diagnostics).toEqual([]);
-    expect(compiled.deck?.slides.length).toBe(22);
+    expect(compiled.deck?.slides.length).toBe(23);
     expect(new Set(compiled.deck?.slides.map(slide => slide.layout))).toEqual(new Set([
       'title-content', 'title-image-left', 'title-image-right', 'two-columns',
       'three-columns', 'picture-text', 'image-full', 'blank'
@@ -168,6 +168,8 @@ Direct body with no heading
     });
     expect(compiled.deck?.slides.find(slide => slide.id === 'architecture-flow')?.title)
       .toContain('End-to-End 4-Plane Flow');
+    expect(compiled.deck?.slides.find(slide => slide.id === 'inference-optimization')?.title)
+      .toBe('Inference Optimization: Turning 1–2% Idle GPUs into Tensor-Core Speed');
   });
 
   test('accepts only static built-in components with string attributes', async () => {
@@ -177,6 +179,7 @@ Direct body with no heading
     expect(compileDeck(source.replace(line, '<Badge tone="red">Alert</Badge> and `C++ <Templates>`')).deck).not.toBeNull();
     expect(compileDeck(`::slide{id="split-test"}\n<Split ratio="58-42">\n<Card tone="teal" title="Pillars">\n<Steps>\n<StepItem num="1" tone="teal" title="Slope">\nMedian slope.\n</StepItem>\n</Steps>\n</Card>\n<Stack>\n<Card tone="dark" eyebrow="SCORECARD" stat="30.5% -> 17.7%">\nClean.\n</Card>\n</Stack>\n</Split>\n`).deck).not.toBeNull();
     expect(compileDeck(`::slide{id="rows-flow"}\n<SectionLabel>\nTRACKS\n</SectionLabel>\n<Flow layout="rows" variant="plain" tone="teal">\n<Lane title="Track 1" subtitle="Scale" tone="blue">\n<Step id="a" num="1" title="Mar" badge="W0">\nInit\n</Step>\n<Step id="b" num="2" title="Nov" tone="teal" badge="W5">\nLive\n</Step>\n</Lane>\n<Arrow from="a" to="b" />\n</Flow>\n<Card tone="blue" badge="TAG" badgerow="inline" statpos="below" stat="10x" title="Banner" columns="2">\n<Col title="One">\nA\n</Col>\n<Col title="Two">\nB\n</Col>\n</Card>\n<BadgeList>\n<BadgeRow tone="red" label="Alert">\nPage team\n</BadgeRow>\n</BadgeList>\n`).deck).not.toBeNull();
+    expect(compileDeck(`::slide{id="banner-test" title="Banner"}\n<Banner tag="01 / 03" kicker="KICKER" title="Heading">\n<Stat tone="teal" value="30%" label="Target" />\n</Banner>\n<Cards columns="2">\n<Card tone="blue" accent="top" num="1" title="Case 1" badge="PR #1" badgetone="muted" badgerow="right">\n<Box tone="red">\n<Status tone="red">THE PROBLEM:</Status> Slow.\n</Box>\n<Box tone="blue" title="FIX">\n<Flow variant="compact" tone="blue">\n<Step title="In" tone="slate">\nA\n</Step>\n<Step title="Out" tone="teal">\nB\n</Step>\n</Flow>\n</Box>\n</Card>\n</Cards>\n<Card tone="teal" variant="strip" sidelabel="HOW|IT WORKED" columns="2">\n<Col title="1. Fast">\nDone.\n</Col>\n<Col title="2. Verified">\nProof.\n</Col>\n</Card>\n`).deck).not.toBeNull();
     for (const unsafe of ['<div>html</div>', '<Card onClick={run}>', '<Mark note={x}>text</Mark>', '<Callout type="tip" {...props}>'])
       expect(compileDeck(source.replace(line, unsafe)).deck, unsafe).toBeNull();
   });
