@@ -379,14 +379,21 @@ export function privateRouter(port: number, options?: RouterOptions) {
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new LibraryError(405, 'Method not allowed');
       const asset = publicAssetPath(path);
       if (!asset) throw new LibraryError(404, 'Not found');
-      const distAsset = await readPublicDistAsset(asset);
+      const distAsset = await readPublicDistAsset(asset, request.headers.get('accept-encoding') ?? '');
       if (!distAsset) throw new LibraryError(404, 'Not found');
-      return new Response(request.method === 'HEAD' ? null : distAsset.body, {
-        headers: {
-          'Content-Type': distAsset.type, 'X-Content-Type-Options': 'nosniff',
-          'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-        }
-      });
+      const headers: Record<string, string> = {
+        'Content-Type': distAsset.type,
+        ETag: distAsset.etag,
+        'Cache-Control': distAsset.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+        Vary: 'Accept-Encoding',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      };
+      if (request.headers.get('if-none-match') === distAsset.etag) {
+        return new Response(null, { status: 304, headers });
+      }
+      if (distAsset.encoding) headers['Content-Encoding'] = distAsset.encoding;
+      return new Response(request.method === 'HEAD' ? null : distAsset.body, { headers });
     } catch (error) {
       if (error instanceof LibraryError) return response({ error: error.message, details: error.details }, error.status);
       if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR'].includes(String(error.code))) return response({ error: 'File not found' }, 404);

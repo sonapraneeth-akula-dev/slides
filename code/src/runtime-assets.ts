@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -22,15 +23,43 @@ export function getEmbeddedBundle(): EmbeddedBundle | null {
   return embeddedBundle;
 }
 
-export async function readPublicDistAsset(asset: string): Promise<{ body: BodyInit; type: string } | null> {
+export interface PublicDistAsset {
+  body: BodyInit;
+  type: string;
+  encoding?: 'br' | 'gzip';
+  etag: string;
+  immutable: boolean;
+}
+
+export async function readPublicDistAsset(
+  asset: string,
+  acceptEncoding = '',
+): Promise<PublicDistAsset | null> {
+  const immutable = asset.startsWith('_astro/');
   const diskPath = join(process.cwd(), 'dist', asset);
   const diskFile = Bun.file(diskPath);
   if (await diskFile.exists()) {
-    return { body: diskFile, type: diskFile.type };
+    const rawBuf = Buffer.from(await diskFile.arrayBuffer());
+    const etag = `"${createHash('sha256').update(rawBuf).digest('base64url').slice(0, 16)}"`;
+    if (/\bbr\b/.test(acceptEncoding)) {
+      const brFile = Bun.file(`${diskPath}.br`);
+      if (await brFile.exists()) {
+        return { body: brFile, type: diskFile.type, encoding: 'br', etag, immutable };
+      }
+    }
+    if (/\bgzip\b/.test(acceptEncoding)) {
+      const gzFile = Bun.file(`${diskPath}.gz`);
+      if (await gzFile.exists()) {
+        return { body: gzFile, type: diskFile.type, encoding: 'gzip', etag, immutable };
+      }
+    }
+    return { body: new Uint8Array(rawBuf), type: diskFile.type, etag, immutable };
   }
   const embedded = embeddedBundle?.distFiles[asset];
   if (!embedded) return null;
-  return { body: new Uint8Array(Buffer.from(embedded.base64, 'base64')), type: embedded.mime };
+  const raw = Buffer.from(embedded.base64, 'base64');
+  const etag = `"${createHash('sha256').update(raw).digest('base64url').slice(0, 16)}"`;
+  return { body: new Uint8Array(raw), type: embedded.mime, etag, immutable };
 }
 
 export async function hasUiAssets(): Promise<boolean> {
