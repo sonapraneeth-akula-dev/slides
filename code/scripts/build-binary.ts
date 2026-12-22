@@ -75,11 +75,11 @@ const outBinary = join(buildDir, process.platform === 'win32' ? 'slides.exe' : '
 try {
   const proc = spawnSync(
     process.execPath,
-    ['build', entryFile, '--compile', '--external', 'playwright-core', '--outfile', outBinary],
+    ['compile', '--trim', entryFile, '--external', 'playwright-core', '--outfile', outBinary],
     { cwd: root, stdio: 'inherit' },
   );
   if (proc.status !== 0) {
-    throw new Error(`bun build --compile failed with exit code ${proc.status}`);
+    throw new Error(`bun compile --trim failed with exit code ${proc.status}`);
   }
 } finally {
   await rm(entryFile, { force: true });

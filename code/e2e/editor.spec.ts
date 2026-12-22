@@ -10,7 +10,7 @@ let origin: string;
 
 test.beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'slides-browser-'));
-  server = spawn('bun', ['./build/host.js'], {
+  server = spawn('bun', ['--aot-program-file', './build/host.aot'], {
     cwd: process.cwd(),
     env: { ...process.env, SLIDES_LIBRARY: directory },
   });
