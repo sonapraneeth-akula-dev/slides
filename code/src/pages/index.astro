@@ -214,6 +214,19 @@ import '../styles.css';
               <button type="button" id="add-parking-lot">Pin</button>
             </div>
           </details>
+          <details id="presenter-rehearsal" class="presenter-rehearsal">
+            <summary>Rehearse &amp; record <span id="rehearsal-status-tag" class="private-tag">Idle</span></summary>
+            <div class="rehearsal-controls" role="group" aria-label="Rehearsal timing controls">
+              <button type="button" id="rehearse-toggle" aria-pressed="false">Start splits</button>
+              <button type="button" id="rehearse-apply" disabled>Save timings</button>
+              <button type="button" id="rehearse-reset">Reset</button>
+            </div>
+            <ul id="rehearsal-splits" class="rehearsal-splits" aria-label="Per-slide rehearsal timings"></ul>
+            <div class="rehearsal-record-row">
+              <label class="rehearsal-mic-flag"><input type="checkbox" id="record-mic" checked /> Mic audio</label>
+              <button type="button" id="record-webm-toggle" aria-pressed="false">Record .webm</button>
+            </div>
+          </details>
           <p id="share-info" class="share-info">Local only. Sharing is off.</p>
           <div id="share-viewers" hidden><button type="button" id="copy-share-url"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg><span id="copy-share-label">Copy audience URL</span></button><div id="share-qr" class="share-qr"></div><p id="share-viewer-count" class="share-info" aria-live="polite"></p><ul id="share-viewer-list" class="viewer-list" aria-label="LAN viewers"></ul></div>
           <div class="presenter-export-actions">

@@ -257,6 +257,19 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .presenter-comment-form { display: flex; gap: 6px; padding: 6px 10px 8px; }
 .presenter-comment-form input { flex: 1; min-width: 0; font-size: 12px; padding: 3px 7px; }
 .presenter-comment-form button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+.presenter-rehearsal { margin-top: 10px; border: 1px solid #dbe1e9; background: #fafbfc; font-size: 13px; }
+.presenter-rehearsal > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; }
+.rehearsal-controls, .rehearsal-record-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; }
+.rehearsal-controls button, .rehearsal-record-row button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+.rehearsal-controls button[aria-pressed="true"], .rehearsal-record-row button[aria-pressed="true"] { border-color: #dc2626; background: #fef2f2; color: #b91c1c; font-weight: 700; }
+.rehearsal-mic-flag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #334155; margin-right: auto; }
+.rehearsal-mic-flag input[type="checkbox"] { width: 14px; height: 14px; min-height: 0; margin: 0; }
+.rehearsal-splits { list-style: none; margin: 0; padding: 0 10px; max-height: 120px; overflow: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rehearsal-splits:empty { display: none; }
+.rehearsal-splits li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid #e2e8f0; }
+.rehearsal-splits li:last-child { border-bottom: 0; }
+.rehearsal-splits li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #334155; }
+.rehearsal-split-active span, .rehearsal-split-active strong { color: #1d4ed8; }
 .preview-list[data-layout="grid"] .preview-stage { font-size: clamp(6px, 2cqw, 11px); pointer-events: none; }
 .diagnostics { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; padding: 5px 16px; background: #fff; border-top: 1px solid #dbe1e9; font-size: 13px; }
 .diagnostic.error { color: #a21d32; }

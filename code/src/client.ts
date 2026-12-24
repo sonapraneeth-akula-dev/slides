@@ -16,6 +16,7 @@ import { computeSorterDropSide, resolveSorterDropTarget } from './sorter';
 import { computeDeckVisualDiff } from './slide-diff';
 import { findSourceMatches, replaceAllMatches, replaceMatchAt, type SearchMatch } from './search-replace';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
+import { applyRehearsedDurationsToSource, createRehearsalState, pauseRehearsal, pickSupportedRecordingMime, recordingFilename, resetRehearsal, snapshotRehearsalSplits, startRehearsal, transitionRehearsalSlide, type RehearsalState } from './rehearse-record';
 import { renderQrSvg } from './qr-svg';
 import { consumeEventStream } from './sse';
 import { renderViewers, type Viewer } from './viewers';
@@ -83,6 +84,8 @@ let historyDebounce: ReturnType<typeof setTimeout> | undefined;
 let applyingHistory = false;
 let eventPending = false;
 let timerState: PresenterTimerState = createTimerState(0);
+let rehearsalState: RehearsalState = createRehearsalState();
+let activeRecorder: MediaRecorder | null = null;
 let autoAdvanceEnabled = false;
 let lastAutoStepKey = '';
 let slideEnteredAt = 0;
@@ -1589,6 +1592,7 @@ function currentSlide(snapshot: Snapshot): Slide | undefined {
 function drawPresenter(): void {
   if (!session || page !== 'presentation') return;
   const snapshot = session.snapshot;
+  rehearsalState = transitionRehearsalSlide(rehearsalState, snapshot.slideId, Date.now());
   const stepKey = `${session.sessionId}:${snapshot.slideId}:${snapshot.step}`;
   if (stepKey !== lastAutoStepKey) {
     lastAutoStepKey = stepKey;
@@ -1831,6 +1835,7 @@ async function startPresentation(): Promise<void> {
     sharing = false;
     shareViewers = [];
     timerState = createTimerState(Date.now(), Number($<HTMLSelectElement>('timer-target').value) || 0, timerState.showClock);
+    rehearsalState = createRehearsalState(session.snapshot.slideId, Date.now());
     const masterCfg = session.snapshot.stage.master;
     autoAdvanceEnabled = masterCfg?.loop === true || Number(masterCfg?.duration) > 0;
     lastAutoStepKey = `${session.sessionId}:${session.snapshot.slideId}:${session.snapshot.step}`;
@@ -2434,6 +2439,99 @@ function wire(): void {
       notify('Loaded saved ink annotations.');
     } catch (error) { errorNotice(error); }
   });
+  $('rehearse-toggle').addEventListener('click', () => {
+    if (!session) return;
+    const now = Date.now();
+    rehearsalState = rehearsalState.active
+      ? pauseRehearsal(rehearsalState, now)
+      : startRehearsal(rehearsalState, session.snapshot.slideId, now);
+    drawTimer(now);
+  });
+  $('rehearse-reset').addEventListener('click', () => {
+    const now = Date.now();
+    rehearsalState = resetRehearsal(session?.snapshot.slideId ?? null, now, rehearsalState.active);
+    drawTimer(now);
+  });
+  $('rehearse-apply').addEventListener('click', async () => {
+    if (!session) return;
+    const titles: Record<string, string> = {};
+    for (const sl of session.snapshot.stage.slides) titles[sl.id] = sl.title || sl.id;
+    const summary = snapshotRehearsalSplits(rehearsalState, titles, Date.now());
+    const { text: updated, updatedSlideIds } = applyRehearsedDurationsToSource(sourceInput.value, summary);
+    if (!updatedSlideIds.length) {
+      notify('Record at least 1 second on a slide before saving timings.');
+      return;
+    }
+    editSource(updated);
+    if (await save()) {
+      notify(`Saved rehearsed durations for ${updatedSlideIds.length} ${updatedSlideIds.length === 1 ? 'slide' : 'slides'}.`);
+    }
+  });
+  $<HTMLDetailsElement>('presenter-rehearsal').addEventListener('toggle', () => drawTimer());
+  $('record-webm-toggle').addEventListener('click', async () => {
+    if (activeRecorder && activeRecorder.state !== 'inactive') {
+      activeRecorder.stop();
+      return;
+    }
+    if (!session) return;
+    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+      notify('Local .webm screen recording is not supported in this browser.');
+      return;
+    }
+    try {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const tracks = [...displayStream.getTracks()];
+      if ($<HTMLInputElement>('record-mic').checked && navigator.mediaDevices.getUserMedia) {
+        try {
+          const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          tracks.push(...micStream.getAudioTracks());
+        } catch {
+          // Proceed with video-only recording when microphone access is declined.
+        }
+      }
+      const combined = new MediaStream(tracks);
+      const mimeType = pickSupportedRecordingMime(candidate => MediaRecorder.isTypeSupported(candidate));
+      const chunks: BlobPart[] = [];
+      const recorder = new MediaRecorder(combined, { mimeType });
+      const titleSnapshot = session.snapshot.stage.title;
+      recorder.addEventListener('dataavailable', ev => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      });
+      recorder.addEventListener('stop', () => {
+        for (const trk of tracks) trk.stop();
+        if (activeRecorder === recorder) activeRecorder = null;
+        if (chunks.length > 0) {
+          const blob = new Blob(chunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = recordingFilename(titleSnapshot);
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          notify(`Saved local recording ${link.download}.`);
+        }
+        drawTimer();
+      });
+      displayStream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (recorder.state !== 'inactive') recorder.stop();
+      });
+      activeRecorder = recorder;
+      recorder.start(500);
+      if (!rehearsalState.active) {
+        rehearsalState = startRehearsal(rehearsalState, session.snapshot.slideId, Date.now());
+      }
+      drawTimer();
+      notify('Recording local .webm video…');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        notify('Screen recording cancelled.');
+      } else {
+        errorNotice(error);
+      }
+    }
+  });
   $('end-export-pdf').addEventListener('click', () => { void exportFromPresenter('pdf', true); });
   $('end-export-html').addEventListener('click', () => { void exportFromPresenter('html', true); });
   $('use-disk').addEventListener('click', () => {
@@ -2664,6 +2762,10 @@ function wire(): void {
     }
     presenterStreamAbort?.abort();
     presenterStreamAbort = null;
+    if (activeRecorder && activeRecorder.state !== 'inactive') {
+      activeRecorder.stop();
+    }
+    rehearsalState = pauseRehearsal(rehearsalState, Date.now());
     lastUpNextKey = '';
     session = null;
     sharing = false;
@@ -2793,6 +2895,36 @@ function drawTimer(now = Date.now()): void {
   const wallEl = $('wall-clock');
   wallEl.hidden = !timerState.showClock;
   if (timerState.showClock) wallEl.textContent = formatWallClock(new Date(now));
+
+  if (session) {
+    const isRecording = Boolean(activeRecorder && activeRecorder.state !== 'inactive');
+    const tagEl = $('rehearsal-status-tag');
+    tagEl.textContent = isRecording ? 'Recording' : rehearsalState.active ? 'Timing' : 'Idle';
+    const toggleBtn = $<HTMLButtonElement>('rehearse-toggle');
+    toggleBtn.textContent = rehearsalState.active ? 'Pause splits' : 'Start splits';
+    toggleBtn.setAttribute('aria-pressed', String(rehearsalState.active));
+    const recBtn = $<HTMLButtonElement>('record-webm-toggle');
+    recBtn.textContent = isRecording ? 'Stop .webm' : 'Record .webm';
+    recBtn.setAttribute('aria-pressed', String(isRecording));
+    const titles: Record<string, string> = {};
+    for (const sl of session.snapshot.stage.slides) titles[sl.id] = sl.title || sl.id;
+    const summary = snapshotRehearsalSplits(rehearsalState, titles, now);
+    $<HTMLButtonElement>('rehearse-apply').disabled = !summary.splits.some(sp => sp.elapsedMs >= 500);
+    if ($<HTMLDetailsElement>('presenter-rehearsal').open) {
+      const listEl = $('rehearsal-splits');
+      listEl.replaceChildren();
+      for (const split of summary.splits) {
+        const li = document.createElement('li');
+        li.className = split.isCurrent ? 'rehearsal-split-active' : '';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = split.title;
+        const durSpan = document.createElement('strong');
+        durSpan.textContent = `${split.formatted} (${split.seconds}s)`;
+        li.append(nameSpan, durSpan);
+        listEl.append(li);
+      }
+    }
+  }
 }
 
 async function init(): Promise<void> {
