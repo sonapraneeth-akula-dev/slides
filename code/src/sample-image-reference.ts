@@ -33,6 +33,8 @@ const videoMimeTypes: Record<string, string> = {
   '.webm': 'video/webm',
 };
 
+const islandExtensions = ['.island.html', '.island.tsx', '.island.jsx', '.island.ts', '.island.js'] as const;
+
 function parseRelativeAssetPath(src: string): string | null {
   if (typeof src !== 'string' || !src.startsWith('assets/') || src.length > 240) return null;
   const rel = src.slice('assets/'.length);
@@ -67,6 +69,11 @@ export function parseVideoAssetReference(src: string): string | null {
   return rel && videoAssetMimeType(rel) ? rel : null;
 }
 
+export function parseIslandAssetReference(src: string): string | null {
+  const rel = parseRelativeAssetPath(src);
+  return rel && islandAssetMimeType(rel) ? rel : null;
+}
+
 export function assetMimeType(relPath: string): string | null {
   const dot = relPath.lastIndexOf('.');
   if (dot <= 0) return null;
@@ -97,9 +104,21 @@ export function videoAssetMimeType(relPath: string): string | null {
   return videoMimeTypes[relPath.slice(dot).toLowerCase()] ?? null;
 }
 
-export function parseAnyDeckAsset(src: string): { readonly rel: string; readonly mime: string; readonly kind: 'image' | 'font' | 'data' | 'audio' | 'video' } | null {
+export function islandAssetMimeType(relPath: string): string | null {
+  const lower = relPath.toLowerCase();
+  for (const ext of islandExtensions) {
+    if (lower.length > ext.length && lower.endsWith(ext)) {
+      return 'text/html; charset=utf-8';
+    }
+  }
+  return null;
+}
+
+export function parseAnyDeckAsset(src: string): { readonly rel: string; readonly mime: string; readonly kind: 'image' | 'font' | 'data' | 'audio' | 'video' | 'island' } | null {
   const rel = parseRelativeAssetPath(src);
   if (!rel) return null;
+  const islMime = islandAssetMimeType(rel);
+  if (islMime) return { rel, mime: islMime, kind: 'island' };
   const imgMime = assetMimeType(rel);
   if (imgMime) return { rel, mime: imgMime, kind: 'image' };
   const fntMime = fontMimeType(rel);

@@ -6,7 +6,7 @@ import hljs from 'highlight.js/lib/common';
 import DOMPurify from 'dompurify';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github.css';
-import { parseAssetReference, parseAudioAssetReference, parseVideoAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
+import { parseAssetReference, parseAudioAssetReference, parseIslandAssetReference, parseVideoAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { chartPointCount, formatChartPointAnnouncement, metadataAriaLabel, resolveChartThemeColors } from './a11y';
 import { resolveLinkedChartData } from './chart-data-file';
 import { buildChartAccessibleRows, buildEChartsOption } from './chart-options';
@@ -106,6 +106,7 @@ const safeDataImage = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-
 const safeDataFont = /^data:font\/(?:woff2|woff|ttf);base64,[A-Za-z0-9+/=]+$/;
 const safeDataAudio = /^data:audio\/(?:mpeg|wav|ogg|mp4);base64,[A-Za-z0-9+/=]+$/;
 const safeDataVideo = /^data:video\/(?:mp4|webm);base64,[A-Za-z0-9+/=]+$/;
+const safeDataHtml = /^data:text\/html(?:;\s*charset=utf-8)?;base64,([A-Za-z0-9+/=]+)$/i;
 md.renderer.rules.image = (tokens, index, _options, env) => {
   const token = tokens[index];
   const alt = token.content || 'Unlabelled image';
@@ -596,6 +597,32 @@ md.renderer.rules.video_inline = (tokens, index, _options, env) => {
   }
   return `<span class="asset-fallback" role="note">Video unavailable: ${escapeHtml(label)}</span>`;
 };
+md.inline.ruler.before('escape', 'sandbox_inline', (state, silent) => {
+  if (state.src.charCodeAt(state.pos) !== 0x3c) return false;
+  const match = /^<Sandbox((?:\s+[a-z]+="[^"<>{}]*")+)\s*\/>/.exec(state.src.slice(state.pos));
+  if (!match) return false;
+  const attrs = Object.fromEntries([...match[1].matchAll(/([a-z]+)="([^"]*)"/g)].map(item => [item[1], item[2]]));
+  if (!attrs.src) return false;
+  if (!silent) {
+    const token = state.push('sandbox_inline', '', 0);
+    token.meta = attrs;
+  }
+  state.pos += match[0].length;
+  return true;
+});
+md.renderer.rules.sandbox_inline = (tokens, index) => {
+  const meta = (tokens[index].meta ?? {}) as Record<string, string>;
+  const rel = parseIslandAssetReference(meta.src ?? '');
+  const label = meta.title?.trim() || rel || meta.src || 'Interactive island';
+  if (!rel) {
+    return `<span class="asset-fallback" role="note">Sandbox island unavailable: ${escapeHtml(label)}</span>`;
+  }
+  const parsedHeight = Number(meta.height);
+  const clampedHeight = Number.isFinite(parsedHeight) && parsedHeight >= 100 && parsedHeight <= 720
+    ? Math.round(parsedHeight)
+    : 240;
+  return `<span class="slide-sandbox-placeholder" data-sandbox-src="${escapeHtml(rel)}" data-sandbox-title="${escapeHtml(label)}" data-sandbox-height="${clampedHeight}"></span>`;
+};
 md.renderer.rules.link_open = (tokens, index, options, _env, self) => {
   const rawHref = String(tokens[index].attrGet('href') ?? '');
   const parsed = parseSlideLink(rawHref);
@@ -707,7 +734,7 @@ export function markdown(source: string, assetBase?: string, assetMap?: Record<s
   element.className = 'slide-markdown';
   element.innerHTML = DOMPurify.sanitize(md.render(source, { assetBase, assetMap }), {
     ADD_TAGS: ['audio', 'video'],
-    ADD_ATTR: ['target', 'data-slide-jump', 'data-align', 'data-zoom-kind', 'data-zoom-target', 'data-zoom-title', 'data-morph-id', 'controls', 'preload', 'loop', 'playsinline', 'muted', 'autoplay', 'poster', 'data-audio-key', 'data-video-key', 'data-poster-key'],
+    ADD_ATTR: ['target', 'data-slide-jump', 'data-align', 'data-zoom-kind', 'data-zoom-target', 'data-zoom-title', 'data-morph-id', 'controls', 'preload', 'loop', 'playsinline', 'muted', 'autoplay', 'poster', 'data-audio-key', 'data-video-key', 'data-poster-key', 'data-sandbox-src', 'data-sandbox-title', 'data-sandbox-height'],
     FORBID_TAGS: ['iframe', 'object', 'form', 'script', 'style'],
   });
   enhanceMarkdownTables(element);
@@ -1447,6 +1474,154 @@ async function mountSlideZooms(host: HTMLElement, stage: Stage, currentSlideId: 
   }
 }
 
+const deviceGrantedIslands = new Set<string>();
+
+function decodeBase64Utf8(b64: string): string {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+function mountSandboxIslands(host: HTMLElement, stage: Stage, zoomDepth: number): void {
+  const placeholders = [...host.querySelectorAll<HTMLElement>('.slide-sandbox-placeholder')];
+  if (!placeholders.length) return;
+  const isExportStatic = typeof document !== 'undefined' && document.documentElement.dataset.exportStatic === 'true';
+
+  for (const placeholder of placeholders) {
+    const rel = placeholder.dataset.sandboxSrc ?? '';
+    const title = placeholder.dataset.sandboxTitle || rel || 'Interactive island';
+    const rawH = Number(placeholder.dataset.sandboxHeight);
+    const heightPx = Number.isFinite(rawH) && rawH >= 100 && rawH <= 720 ? Math.round(rawH) : 240;
+
+    if (!parseIslandAssetReference(`assets/${rel}`)) {
+      const fb = document.createElement('span');
+      fb.className = 'asset-fallback';
+      fb.textContent = `Sandbox island unavailable: ${title}`;
+      placeholder.replaceWith(fb);
+      continue;
+    }
+
+    if (zoomDepth > 0) {
+      const mini = document.createElement('span');
+      mini.className = 'asset-fallback';
+      mini.textContent = `Interactive island: ${title}`;
+      placeholder.replaceWith(mini);
+      continue;
+    }
+
+    const mappedDataUrl = stage.assetMap?.[rel];
+    const htmlB64 = mappedDataUrl ? safeDataHtml.exec(mappedDataUrl)?.[1] ?? '' : '';
+    const assetHref = !htmlB64 && stage.assetBase && safeAssetBase.test(stage.assetBase)
+      ? `${stage.assetBase}/${rel.split('/').map(encodeURIComponent).join('/')}`
+      : '';
+
+    if (!htmlB64 && !assetHref) {
+      const fb = document.createElement('span');
+      fb.className = 'asset-fallback';
+      fb.textContent = `Sandbox island unavailable: ${title}`;
+      placeholder.replaceWith(fb);
+      continue;
+    }
+
+    const card = document.createElement('div');
+    card.className = 'slide-sandbox-card';
+    card.style.setProperty('--sandbox-height', `${heightPx}px`);
+    if (htmlB64) {
+      card.dataset.sandboxDocB64 = htmlB64;
+    }
+    card.dataset.sandboxTitle = title;
+
+    const bar = document.createElement('div');
+    bar.className = 'slide-sandbox-bar';
+    const strong = document.createElement('strong');
+    strong.className = 'slide-sandbox-title';
+    strong.textContent = title;
+    const badge = document.createElement('span');
+    badge.className = 'slide-sandbox-badge';
+    badge.textContent = 'Sandboxed JS · No network';
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'slide-sandbox-toggle';
+    bar.append(strong, badge, toggleBtn);
+
+    const body = document.createElement('div');
+    body.className = 'slide-sandbox-body';
+
+    const grantKey = `${stage.assetBase ?? 'offline'}:${rel}`;
+
+    const renderGate = (errorText = ''): void => {
+      card.dataset.sandboxActive = 'false';
+      toggleBtn.textContent = 'Run island';
+      toggleBtn.setAttribute('aria-pressed', 'false');
+      body.replaceChildren();
+      const prompt = document.createElement('div');
+      prompt.className = 'slide-sandbox-prompt';
+      const note = document.createElement('p');
+      note.textContent = errorText || 'Device-local permission required to run this interactive island in an isolated sandbox.';
+      const runBtn = document.createElement('button');
+      runBtn.type = 'button';
+      runBtn.className = 'slide-sandbox-allow';
+      runBtn.textContent = 'Run interactive island';
+      runBtn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        deviceGrantedIslands.add(grantKey);
+        void renderRunning();
+      });
+      prompt.append(note, runBtn);
+      body.append(prompt);
+    };
+
+    const renderRunning = async (): Promise<void> => {
+      card.dataset.sandboxActive = 'true';
+      toggleBtn.textContent = 'Stop island';
+      toggleBtn.setAttribute('aria-pressed', 'true');
+      body.replaceChildren();
+      try {
+        let srcdocHtml = '';
+        if (htmlB64) {
+          srcdocHtml = decodeBase64Utf8(htmlB64);
+        } else {
+          const res = await fetch(assetHref, { credentials: 'same-origin' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          srcdocHtml = await res.text();
+        }
+        if (card.dataset.sandboxActive !== 'true') return;
+        const iframe = document.createElement('iframe');
+        iframe.className = 'slide-sandbox-frame';
+        iframe.setAttribute('sandbox', 'allow-scripts');
+        iframe.setAttribute('referrerpolicy', 'no-referrer');
+        iframe.title = title;
+        iframe.srcdoc = srcdocHtml;
+        body.replaceChildren(iframe);
+      } catch (err) {
+        deviceGrantedIslands.delete(grantKey);
+        renderGate(`Could not load island (${err instanceof Error ? err.message : 'error'}).`);
+      }
+    };
+
+    toggleBtn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      if (card.dataset.sandboxActive === 'true') {
+        deviceGrantedIslands.delete(grantKey);
+        renderGate();
+      } else {
+        deviceGrantedIslands.add(grantKey);
+        void renderRunning();
+      }
+    });
+
+    card.append(bar, body);
+    placeholder.replaceWith(card);
+
+    if (!isExportStatic && deviceGrantedIslands.has(grantKey)) {
+      void renderRunning();
+    } else {
+      renderGate();
+    }
+  }
+}
+
 export async function renderStage(host: HTMLElement, stage: Stage, slide: Slide | undefined, step: number, zoomDepth = 0): Promise<void> {
   host.replaceChildren();
   setAppearance(host, stage, slide);
@@ -1526,6 +1701,7 @@ export async function renderStage(host: HTMLElement, stage: Stage, slide: Slide 
   }
   await renderFences(host, stage);
   await mountSlideZooms(host, stage, slide.id, zoomDepth);
+  mountSandboxIslands(host, stage, zoomDepth);
   mountFlows(host);
 }
 

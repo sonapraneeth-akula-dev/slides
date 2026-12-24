@@ -1193,6 +1193,55 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
   .stage .slide-video-poster-print { display: block; max-width: 100%; max-height: 240px; margin: 0 auto; object-fit: contain; }
   .stage .slide-video-print-card { display: flex; align-items: center; justify-content: center; min-height: 96px; padding: 0.75em 1em; border: 1px dashed var(--slide-muted); color: var(--slide-text); font-weight: 600; }
 }
+.stage .slide-sandbox-card {
+  display: flex;
+  flex-direction: column;
+  margin: 0.45em 0;
+  border: 1px solid color-mix(in srgb, var(--slide-muted) 40%, var(--slide-surface));
+  background: color-mix(in srgb, var(--slide-accent) 5%, var(--slide-surface));
+  overflow: hidden;
+}
+.stage .slide-sandbox-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.3em 0.6em;
+  border-bottom: 1px solid color-mix(in srgb, var(--slide-muted) 30%, var(--slide-surface));
+  font-size: 0.72em;
+}
+.stage .slide-sandbox-title { margin-right: auto; color: var(--slide-text); }
+.stage .slide-sandbox-badge { opacity: 0.78; color: var(--slide-muted); font-size: 0.92em; }
+.stage .slide-sandbox-toggle, .stage .slide-sandbox-allow {
+  padding: 0.2em 0.6em;
+  border: 1px solid var(--slide-accent);
+  background: var(--slide-accent);
+  color: var(--slide-surface);
+  font: inherit;
+  font-size: 0.92em;
+  font-weight: 700;
+  cursor: pointer;
+}
+.stage .slide-sandbox-body {
+  height: var(--sandbox-height, 240px);
+  max-height: min(44cqw, 340px);
+  display: grid;
+}
+.stage .slide-sandbox-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.8em;
+  text-align: center;
+  font-size: 0.78em;
+  color: var(--slide-muted);
+}
+.stage .slide-sandbox-prompt p { margin: 0; max-width: 44ch; }
+.stage .slide-sandbox-frame { width: 100%; height: 100%; border: 0; background: #fff; }
+@media print {
+  .stage .slide-sandbox-toggle, .stage .slide-sandbox-allow { display: none; }
+}
 .slide-image { display: block; max-width: 100%; max-height: min(35vw, 260px); margin: 0 auto; border-radius: 0; object-fit: contain; }
 .stage[data-layout^="title-image-"], .stage[data-layout="image-full"] { padding: 0; overflow: hidden; }
 .stage[data-layout^="title-image-"] .slide-content, .stage[data-layout="image-full"] .slide-content { width: 100%; height: 100%; padding: 0; }

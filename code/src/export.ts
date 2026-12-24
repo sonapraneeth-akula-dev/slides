@@ -133,6 +133,37 @@ const viewerControlScript = `(() => {
   next.addEventListener('click', () => { if (index < slides.length - 1) { index++; update(); } });
   modeBtn.addEventListener('click', () => { single = !single; update(); });
   document.addEventListener('click', ev => {
+    const sbBtn = ev.target instanceof Element ? ev.target.closest('.slide-sandbox-allow, .slide-sandbox-toggle') : null;
+    if (sbBtn) {
+      const card = sbBtn.closest('.slide-sandbox-card');
+      const b64 = card ? card.getAttribute('data-sandbox-doc-b64') : null;
+      const bodyEl = card ? card.querySelector('.slide-sandbox-body') : null;
+      const topBtn = card ? card.querySelector('.slide-sandbox-toggle') : null;
+      if (card && b64 && bodyEl) {
+        ev.preventDefault();
+        const active = card.getAttribute('data-sandbox-active') === 'true' && sbBtn.classList.contains('slide-sandbox-toggle');
+        if (active) {
+          card.setAttribute('data-sandbox-active', 'false');
+          if (topBtn) { topBtn.textContent = 'Run island'; topBtn.setAttribute('aria-pressed', 'false'); }
+          bodyEl.innerHTML = '<div class="slide-sandbox-prompt"><p>Device-local permission required to run this interactive island in an isolated sandbox.</p><button type="button" class="slide-sandbox-allow">Run interactive island</button></div>';
+        } else {
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const htmlDoc = new TextDecoder('utf-8').decode(bytes);
+          card.setAttribute('data-sandbox-active', 'true');
+          if (topBtn) { topBtn.textContent = 'Stop island'; topBtn.setAttribute('aria-pressed', 'true'); }
+          const iframe = document.createElement('iframe');
+          iframe.className = 'slide-sandbox-frame';
+          iframe.setAttribute('sandbox', 'allow-scripts');
+          iframe.setAttribute('referrerpolicy', 'no-referrer');
+          iframe.title = card.getAttribute('data-sandbox-title') || 'Interactive island';
+          iframe.srcdoc = htmlDoc;
+          bodyEl.replaceChildren(iframe);
+        }
+        return;
+      }
+    }
     const anchor = ev.target instanceof Element ? ev.target.closest('a') : null;
     if (!anchor) return;
     if (anchor.classList.contains('slide-invalid-link')) { ev.preventDefault(); return; }
@@ -311,7 +342,7 @@ function bootstrapRenderHtml(title: string, css: string, playerJs: string, data:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />${metaHtml}
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; font-src data:; frame-src 'self' data: about:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
   <link rel="icon" type="image/svg+xml" href="${inlineFaviconHref}" />
   <title>${escapeHtml(title)}</title>
   <style>${fullCss.replace(/<\/style/gi, '<\\/style')}</style>
@@ -335,7 +366,7 @@ function wrapStaticHtml(title: string, css: string, renderedInnerHtml: string, d
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />${metaHtml}
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; font-src data:; frame-src 'self' data: about:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
   <link rel="icon" type="image/svg+xml" href="${inlineFaviconHref}" />
   <title>${escapeHtml(title)}</title>
   <style>${fullCss.replace(/<\/style/gi, '<\\/style')}</style>

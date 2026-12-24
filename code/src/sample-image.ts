@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { deckDirectory, hasSymlink, LibraryError, libraryRoot } from './library';
 import { readBundledSampleSvg } from './runtime-assets';
 import { parseAnyDeckAsset, sampleImageReference } from './sample-image-reference';
+import { compileSandboxIslandDocument } from './sandbox-island';
 
 async function bundledImage(): Promise<Buffer> {
   const bytes = await readBundledSampleSvg();
@@ -116,26 +117,40 @@ export async function readDeckAsset(deckId: string, relPath: string, root = libr
       throw error;
     }
     if (await hasSymlink(candidate)) throw new LibraryError(403, 'Deck asset must not be a symlink');
-    const maxBytes = parsed.kind === 'data'
-      ? 1_000_000
-      : parsed.kind === 'audio'
-        ? 25_000_000
-        : parsed.kind === 'video'
-          ? 50_000_000
-          : 10_000_000;
+    const maxBytes = parsed.kind === 'island'
+      ? 512_000
+      : parsed.kind === 'data'
+        ? 1_000_000
+        : parsed.kind === 'audio'
+          ? 25_000_000
+          : parsed.kind === 'video'
+            ? 50_000_000
+            : 10_000_000;
     if (!info.isFile() || info.size > maxBytes) {
       throw new LibraryError(
         400,
-        parsed.kind === 'data'
-          ? 'Data asset must be a file under 1 MB'
-          : parsed.kind === 'audio'
-            ? 'Audio asset must be a file under 25 MB'
-            : parsed.kind === 'video'
-              ? 'Video asset must be a file under 50 MB'
-              : 'Deck asset must be a file under 10 MB',
+        parsed.kind === 'island'
+          ? 'Sandbox island source must be a file under 512 KB'
+          : parsed.kind === 'data'
+            ? 'Data asset must be a file under 1 MB'
+            : parsed.kind === 'audio'
+              ? 'Audio asset must be a file under 25 MB'
+              : parsed.kind === 'video'
+                ? 'Video asset must be a file under 50 MB'
+                : 'Deck asset must be a file under 10 MB',
       );
     }
-    return { bytes: new Uint8Array(await readFile(candidate)), mime };
+    const rawBuf = await readFile(candidate);
+    if (parsed.kind === 'island') {
+      try {
+        const rawText = new TextDecoder('utf-8', { fatal: true }).decode(rawBuf);
+        const compiledHtml = compileSandboxIslandDocument(normalized, rawText);
+        return { bytes: new Uint8Array(Buffer.from(compiledHtml, 'utf8')), mime };
+      } catch (err) {
+        throw new LibraryError(422, err instanceof Error ? err.message : 'Failed to bundle sandbox island');
+      }
+    }
+    return { bytes: new Uint8Array(rawBuf), mime };
   }
   return null;
 }

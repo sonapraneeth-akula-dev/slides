@@ -483,7 +483,7 @@ export function startShare(talk: Talk, address: string, start: number, end: numb
           return new Response(request.method === 'HEAD' ? null : distAsset.body, { headers: {
             'Content-Type': distAsset.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
             'Referrer-Policy': 'no-referrer',
-            'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' data:; frame-src 'self' data: about:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
           } });
         }
       });

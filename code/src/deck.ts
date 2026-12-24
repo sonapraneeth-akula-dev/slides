@@ -4,7 +4,7 @@ import { validFontFamily } from './font-family';
 import { type SlideComment } from './comments';
 import { parseChartLinkedAsset } from './fence-validation';
 import { parseSlideDuration } from './kiosk';
-import { parseAssetReference, parseAudioAssetReference, parseFontAssetReference, parseVideoAssetReference, sampleImageReference } from './sample-image-reference';
+import { parseAssetReference, parseAudioAssetReference, parseFontAssetReference, parseIslandAssetReference, parseVideoAssetReference, sampleImageReference } from './sample-image-reference';
 import { extractZoomDirectives, resolveZoomTargetSlide } from './slide-zoom';
 
 export { layouts, type DocumentMeta };
@@ -37,7 +37,7 @@ const metadataKeys = new Set(metadataPositions.map(position => `metadata${positi
 const allowedMetadata = new Set(metadataValues);
 const insets = new Set(['marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']);
 // Built-in static components (rendered in render.ts); any other tag remains rejected as executable JSX/HTML.
-const staticComponents = /<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow|Table)(?:\s+[a-z]+="[^"<{}]*")*\s*>|<(?:Arrow|Stat|Icon|SlideZoom|SectionZoom|Audio|Video)(?:\s+[a-z]+="[^"<{}]*")+?\s*\/>|<Mark(?:\s+note="[^"<{}]*")?\s*>|<\/Mark>|<Status(?:\s+tone="[^"<{}]*")?\s*>|<\/Status>|<Badge(?:\s+tone="[^"<{}]*")?\s*>|<\/Badge>/g;
+const staticComponents = /<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow|Table)(?:\s+[a-z]+="[^"<{}]*")*\s*>|<(?:Arrow|Stat|Icon|SlideZoom|SectionZoom|Audio|Video|Sandbox)(?:\s+[a-z]+="[^"<{}]*")+?\s*\/>|<Mark(?:\s+note="[^"<{}]*")?\s*>|<\/Mark>|<Status(?:\s+tone="[^"<{}]*")?\s*>|<\/Status>|<Badge(?:\s+tone="[^"<{}]*")?\s*>|<\/Badge>/g;
 
 function attributes(raw: string): Record<string, string> | null {
   const result: Record<string, string> = {};
@@ -552,6 +552,10 @@ export function referencedAssets(deck: Deck): string[] {
           const pRel = parseAssetReference(posterAttr);
           if (pRel) found.add(pRel);
         }
+      }
+      for (const sandboxMatch of withoutInlineCode.matchAll(/<Sandbox\b[^>]*\bsrc="([^"]+)"/g)) {
+        const sRel = parseIslandAssetReference(sandboxMatch[1]);
+        if (sRel) found.add(sRel);
       }
     }
   }
