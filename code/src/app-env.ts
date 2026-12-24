@@ -20,8 +20,8 @@ export function envLibraryRoot(value: string | undefined = process.env.APP_ENV, 
   return isAppEnv(value) ? `${cwd}/data/${value}` : undefined;
 }
 
-/** Accept reverse-proxied *.prayoga.in Host/Origin when a deployment environment is active. */
+/** Accept reverse-proxied *.prayoga.in and *.prayoga.localhost Host/Origin when a deployment environment is active. */
 export function isProxyHost(host: string | null, origin: string | null): boolean {
-  if (!isAppEnv(process.env.APP_ENV) || host === null || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.prayoga\.in$/.test(host)) return false;
+  if (!isAppEnv(process.env.APP_ENV) || host === null || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.prayoga\.(?:in|localhost)$/.test(host)) return false;
   return origin === null || origin === `https://${host}` || origin === `http://${host}`;
 }

@@ -18,7 +18,7 @@ export default defineConfig({
     },
     server: {
       host: process.env.HOST ?? '127.0.0.1',
-      allowedHosts: ['.prayoga.in', 'localhost', '127.0.0.1'],
+      allowedHosts: ['.prayoga.in', '.localhost', 'localhost', '127.0.0.1'],
       ...(apiOrigin ? {
         strictPort: true,
         proxy: {
@@ -28,7 +28,7 @@ export default defineConfig({
             configure(proxy) {
               proxy.on('proxyReq', (request, incoming) => {
                 const { host, origin } = incoming.headers;
-                if (host && /^(?:127\.0\.0\.1|localhost):\d+$|\.prayoga\.in$/.test(host) && (origin === `http://${host}` || origin === `https://${host}`)) {
+                if (host && /^(?:127\.0\.0\.1|localhost):\d+$|\.prayoga\.(?:in|localhost)$/.test(host) && (origin === `http://${host}` || origin === `https://${host}`)) {
                   request.setHeader('Origin', apiOrigin);
                 }
               });
