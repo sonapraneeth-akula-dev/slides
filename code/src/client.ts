@@ -9,6 +9,7 @@ import { validFontFamily } from './font-family';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
+import { renderQrSvg } from './qr-svg';
 import { consumeEventStream } from './sse';
 import { renderViewers, type Viewer } from './viewers';
 
@@ -56,6 +57,7 @@ let diskConflict: { diskRevision: string; diskText: string; draftText: string } 
 let session: SessionResponse | null = null;
 let sharing = false;
 let shareUrl = '';
+let lastRenderedQrUrl = '';
 let shareViewers: Viewer[] = [];
 let tool: 'pen' | 'highlighter' | 'eraser' | 'laser' | null = null;
 let drawing: { points: Array<{ x: number; y: number }>; pointer: number } | null = null;
@@ -1366,6 +1368,21 @@ function drawPresenter(): void {
 }
 function drawViewers(): void {
   $('share-viewers').hidden = !sharing;
+  const qrHost = $('share-qr');
+  if (!sharing || !shareUrl) {
+    if (lastRenderedQrUrl) {
+      qrHost.replaceChildren();
+      lastRenderedQrUrl = '';
+    }
+  } else if (lastRenderedQrUrl !== shareUrl) {
+    try {
+      qrHost.innerHTML = renderQrSvg(shareUrl);
+      lastRenderedQrUrl = shareUrl;
+    } catch {
+      qrHost.replaceChildren();
+      lastRenderedQrUrl = '';
+    }
+  }
   text('share-viewer-count', !shareViewers.length ? 'No LAN viewers connected.'
     : `${shareViewers.length} LAN viewer${shareViewers.length === 1 ? '' : 's'}`);
   renderViewers($('share-viewer-list'), shareViewers);

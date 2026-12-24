@@ -1313,6 +1313,8 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .speaker-notes { min-height: 90px; padding: 10px; background: #f4f6fa; border-radius: 0; white-space: normal; }
 .private-tag { color: #a34605; font-size: 12px; }
 .share-info { color: #536275; font-size: 13px; overflow-wrap: anywhere; }
+.share-qr { width: 136px; margin-top: 8px; border: 1px solid #cbd5e4; background: #fff; }
+.share-qr svg { display: block; width: 100%; height: auto; }
 .inert { display: block; margin-top: 8px; }
 .audience-page { --bar: 32px; display: grid; place-items: center; box-sizing: border-box; height: 100dvh; padding: 8px; overflow: hidden; background: #131925; container-type: size; }
 .audience-column { position: relative; display: flex; flex-direction: column; gap: 8px; width: min(100cqw, (100cqh - var(--bar) - 8px) * var(--slide-ratio, 1.777778)); }

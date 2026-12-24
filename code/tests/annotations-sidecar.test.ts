@@ -6,57 +6,45 @@ import { join } from 'node:path';
 describe('persistent session annotations sidecar (.annotations.json)', () => {
   test('saves, isolates from deck listing, starts fresh until explicitly loaded, and deletes sidecar', async () => {
     const root = await mkdtemp(join(tmpdir(), 'slides-ann-'));
-    const previousEnv = process.env.SLIDES_LIBRARY;
-    process.env.SLIDES_LIBRARY = root;
     try {
-      const library = await import(`../src/library.ts?ann=${Date.now()}`);
-      const session = await import(`../src/session.ts?ann=${Date.now()}`);
-
-      const source = ['---', 'slides:', '  formatVersion: 1', '---', '', '::slide{id="s1"}', '# Annotated'].join('\n');
-      const created = await library.createDeck('annotated-talk.mdx', source);
-      const opened = await library.openDeck(created.id);
-
-      const talk1 = await session.createTalk(created.id, opened.revision);
-      expect(talk1.hasSavedMarks).toBe(false);
-
-      session.event(talk1, {
-        sequence: 0,
-        action: 'stroke',
-        stroke: {
-          slideId: 's1',
-          step: 0,
-          tool: 'pen',
-          color: '#e11d48',
-          width: 4,
-          points: [{ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.5 }],
-        },
+      const script = `
+        import * as library from './src/library.ts';
+        import * as session from './src/session.ts';
+        const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+        const source = ['---', 'slides:', '  formatVersion: 1', '---', '', '::slide{id="s1"}', '# Annotated'].join('\\n');
+        const created = await library.createDeck('annotated-talk.mdx', source);
+        const opened = await library.openDeck(created.id);
+        const talk1 = await session.createTalk(created.id, opened.revision);
+        assert(talk1.hasSavedMarks === false, 'expected no initial saved marks');
+        session.event(talk1, {
+          sequence: 0,
+          action: 'stroke',
+          stroke: { slideId: 's1', step: 0, tool: 'pen', color: '#e11d48', width: 4, points: [{ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.5 }] },
+        });
+        await session.persistTalkMarks(talk1);
+        assert(talk1.hasSavedMarks === true, 'expected saved marks flag');
+        assert(await library.hasDeckAnnotations(created.id), 'expected sidecar on disk');
+        const listed = await library.listDecks();
+        assert(listed.length === 1 && listed[0].name === 'annotated-talk.mdx', 'sidecar must not pollute listDecks');
+        session.endTalk(talk1, true);
+        const talk2 = await session.createTalk(created.id, opened.revision);
+        assert(talk2.marks.length === 0 && talk2.hasSavedMarks === true, 'fresh talk must start clean');
+        await session.restoreTalkMarks(talk2);
+        assert(talk2.marks.length === 1 && talk2.marks[0].color === '#e11d48', 'expected restored mark');
+        await session.clearSavedTalkMarks(talk2);
+        assert(talk2.hasSavedMarks === false && !(await library.hasDeckAnnotations(created.id)), 'expected cleared sidecar');
+        session.endTalk(talk2, true);
+      `;
+      const proc = Bun.spawn([process.execPath, '-e', script], {
+        cwd: process.cwd(),
+        env: { ...process.env, SLIDES_LIBRARY: root },
+        stdout: 'pipe',
+        stderr: 'pipe',
       });
-      await session.persistTalkMarks(talk1);
-      expect(talk1.hasSavedMarks).toBe(true);
-      expect(await library.hasDeckAnnotations(created.id)).toBe(true);
-
-      // .annotations.json must not pollute listDecks()
-      const listed = await library.listDecks();
-      expect(listed.map((d: { name: string }) => d.name)).toEqual(['annotated-talk.mdx']);
-
-      session.endTalk(talk1, true);
-
-      // Fresh session starts clean (FR-062) while advertising saved sidecar
-      const talk2 = await session.createTalk(created.id, opened.revision);
-      expect(talk2.marks).toEqual([]);
-      expect(talk2.hasSavedMarks).toBe(true);
-
-      await session.restoreTalkMarks(talk2);
-      expect(talk2.marks).toHaveLength(1);
-      expect(talk2.marks[0]?.color).toBe('#e11d48');
-
-      await session.clearSavedTalkMarks(talk2);
-      expect(talk2.hasSavedMarks).toBe(false);
-      expect(await library.hasDeckAnnotations(created.id)).toBe(false);
-      session.endTalk(talk2, true);
+      const [exitCode, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
+      if (exitCode !== 0) throw new Error(stderr || `Child exited with ${exitCode}`);
+      expect(exitCode).toBe(0);
     } finally {
-      if (previousEnv === undefined) delete process.env.SLIDES_LIBRARY;
-      else process.env.SLIDES_LIBRARY = previousEnv;
       await rm(root, { recursive: true, force: true });
     }
   });
