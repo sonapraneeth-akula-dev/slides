@@ -7,6 +7,7 @@ import 'highlight.js/styles/github.css';
 import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { chartPointCount, formatChartPointAnnouncement, metadataAriaLabel, resolveChartThemeColors } from './a11y';
 import { parseChart, safeMermaid, type ChartData } from './fence-validation';
+import { matchSupOrSub } from './inline-format';
 import { parseSlideLink } from './slide-link';
 import { parseCellSpanDirective, parseTableFence, renderTableFenceHtml } from './table-fence';
 import { backgroundStyles, isDarkTheme, metadataPositions, resolveAspectRatio, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
@@ -446,6 +447,21 @@ md.renderer.rules.math_inline = (tokens, index) => {
   } catch {
     return `<span class="render-fallback" role="note">Math could not be rendered: ${md.utils.escapeHtml(tokens[index].content)}</span>`;
   }
+};
+md.inline.ruler.after('math_inline', 'sup_sub', (state, silent) => {
+  const matched = matchSupOrSub(state.src, state.pos);
+  if (!matched) return false;
+  if (!silent) {
+    const token = state.push('sup_sub', matched.tag, 0);
+    token.content = matched.content;
+    token.info = matched.tag;
+  }
+  state.pos += matched.length;
+  return true;
+});
+md.renderer.rules.sup_sub = (tokens, index) => {
+  const tag = tokens[index].info === 'sup' ? 'sup' : 'sub';
+  return `<${tag}>${escapeHtml(tokens[index].content)}</${tag}>`;
 };
 md.block.ruler.before('fence', 'math_block', (state, start, end, silent) => {
   const first = state.bMarks[start] + state.tShift[start];
