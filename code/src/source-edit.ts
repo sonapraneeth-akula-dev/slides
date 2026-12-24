@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { layouts, metadataPositions, metadataValues, themeNames, type MetadataKey } from './slide-options';
+import { aspectRatios, layouts, metadataPositions, metadataValues, themeNames, type AspectRatio, type MetadataKey } from './slide-options';
 
 export type MasterValue = string | number | boolean;
 
@@ -151,8 +151,11 @@ export function clearTheme(source: string): string {
 }
 
 export function setMaster(source: string, field: string, value?: MasterValue): string {
-  if (!/^(surface|text|accent|muted|headingFont|headingPlacement|bodyFont|codeFont|headingSize|bodySize|codeSize|background|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
+  if (!/^(surface|text|accent|muted|aspectRatio|headingFont|headingPlacement|bodyFont|codeFont|headingSize|bodySize|codeSize|background|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
     throw new Error(`Unknown master field: ${field}`);
+  }
+  if (field === 'aspectRatio' && value !== undefined && !aspectRatios.includes(String(value) as AspectRatio)) {
+    throw new Error(`Unknown aspectRatio: ${value}`);
   }
   if (field.startsWith('metadata')) {
     const updated = changeMetadata(source, field, value);

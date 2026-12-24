@@ -7,7 +7,7 @@ import 'highlight.js/styles/github.css';
 import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { parseChart, safeMermaid, type ChartData } from './fence-validation';
 import { parseSlideLink } from './slide-link';
-import { isDarkTheme, metadataPositions, themePresets as builtInThemePresets, type DocumentMeta } from './slide-options';
+import { isDarkTheme, metadataPositions, resolveAspectRatio, themePresets as builtInThemePresets, type DocumentMeta } from './slide-options';
 import { defaultMonoFontStack, defaultSansFontStack, validFontFamily } from './font-family';
 
 export { parseChart, safeMermaid, type ChartData, type DocumentMeta };
@@ -984,6 +984,13 @@ function setAppearance(host: HTMLElement, stage: Stage, slide?: Slide): void {
   if (slidePreset && slide?.theme) host.dataset.slideTheme = slide.theme;
   else delete host.dataset.slideTheme;
   host.dataset.colorScheme = isDarkTheme(effectiveTheme) ? 'dark' : 'light';
+  const ratioSpec = resolveAspectRatio(stage.master?.aspectRatio);
+  host.style.setProperty('--slide-aspect', ratioSpec.cssRatio);
+  if (host.parentElement?.classList.contains('stage-frame')) {
+    host.parentElement.style.setProperty('--slide-aspect', ratioSpec.cssRatio);
+  }
+  const audienceCol = host.closest<HTMLElement>('.audience-column');
+  if (audienceCol) audienceCol.style.setProperty('--slide-ratio', String(ratioSpec.numericRatio));
   host.style.backgroundColor = 'var(--slide-surface)';
   host.style.color = 'var(--slide-text)';
   for (const key of ['surface', 'text', 'accent', 'muted'] as const) {
@@ -1117,7 +1124,9 @@ export async function renderStage(host: HTMLElement, stage: Stage, slide: Slide 
 }
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
-export function renderInk(host: SVGSVGElement, strokes: Stroke[], slideId: string, step: number): void {
+export function renderInk(host: SVGSVGElement, strokes: Stroke[], slideId: string, step: number, aspectRatio?: unknown): void {
+  const ratioSpec = resolveAspectRatio(aspectRatio);
+  host.setAttribute('viewBox', `0 0 1000 ${ratioSpec.viewBoxHeight}`);
   host.replaceChildren();
   for (const stroke of strokes || []) {
     if (stroke.slideId && stroke.slideId !== slideId || (stroke.step ?? 0) > step) continue;
@@ -1128,7 +1137,7 @@ export function renderInk(host: SVGSVGElement, strokes: Stroke[], slideId: strin
     const path = Array.isArray(points) && points.length > 1 && points.length <= 2000 &&
       points.every(point => Number.isFinite(point.x) && Number.isFinite(point.y) &&
         point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1)
-      ? points.map((point, index) => `${index ? 'L' : 'M'} ${point.x * 1000} ${point.y * 562.5}`).join(' ')
+      ? points.map((point, index) => `${index ? 'L' : 'M'} ${point.x * 1000} ${point.y * ratioSpec.viewBoxHeight}`).join(' ')
       : typeof stroke.d === 'string' && /^[\d\s.,MLCQSTAZmlcqstaz+-]+$/.test(stroke.d) && stroke.d.length <= 20000
         ? stroke.d : '';
     if (!path) continue;

@@ -3,6 +3,33 @@ export const layouts = [
   'title-image-left', 'title-image-right', 'image-full'
 ] as const;
 
+export const aspectRatios = ['16:9', '16:10', '4:3', 'A4', 'Letter'] as const;
+export type AspectRatio = typeof aspectRatios[number];
+
+export interface AspectRatioSpec {
+  readonly label: string;
+  readonly cssRatio: string;
+  readonly numericRatio: number;
+  readonly widthPx: number;
+  readonly heightPx: number;
+  readonly viewBoxHeight: number;
+}
+
+export const aspectRatioSpecs: Record<AspectRatio, AspectRatioSpec> = {
+  '16:9': { label: 'Widescreen (16:9)', cssRatio: '16 / 9', numericRatio: 16 / 9, widthPx: 1280, heightPx: 720, viewBoxHeight: 562.5 },
+  '16:10': { label: 'Widescreen (16:10)', cssRatio: '16 / 10', numericRatio: 1.6, widthPx: 1280, heightPx: 800, viewBoxHeight: 625 },
+  '4:3': { label: 'Standard (4:3)', cssRatio: '4 / 3', numericRatio: 4 / 3, widthPx: 1200, heightPx: 900, viewBoxHeight: 750 },
+  'A4': { label: 'A4 Landscape', cssRatio: '297 / 210', numericRatio: 297 / 210, widthPx: 1123, heightPx: 794, viewBoxHeight: 707.07 },
+  'Letter': { label: 'US Letter Landscape', cssRatio: '11 / 8.5', numericRatio: 11 / 8.5, widthPx: 1056, heightPx: 816, viewBoxHeight: 772.73 },
+};
+
+export function resolveAspectRatio(raw: unknown): AspectRatioSpec {
+  if (typeof raw === 'string' && Object.hasOwn(aspectRatioSpecs, raw)) {
+    return aspectRatioSpecs[raw as AspectRatio];
+  }
+  return aspectRatioSpecs['16:9'];
+}
+
 export const themeNames = [
   'signal', 'paper', 'midnight', 'forest',
   'slate', 'sand', 'ocean', 'ember', 'mono', 'nord', 'solar', 'rose', 'cobalt', 'emerald'

@@ -1,4 +1,5 @@
 import { renderInk, renderStage, type Slide, type Stage, type Stroke } from './render';
+import { resolveAspectRatio } from './slide-options';
 
 export interface ExportFrame {
   slide: Slide;
@@ -29,20 +30,22 @@ async function renderAll(): Promise<void> {
     section.dataset.slideIndex = String(i);
     section.dataset.slideId = frame.slide.id;
     section.setAttribute('aria-label', `Slide ${i + 1} of ${data.frames.length}`);
+    const ratioSpec = resolveAspectRatio(data.stage.master?.aspectRatio);
     const stageFrame = document.createElement('div');
     stageFrame.className = 'stage-frame export-frame';
+    stageFrame.style.setProperty('--slide-aspect', ratioSpec.cssRatio);
     const stage = document.createElement('div');
     stage.className = 'stage';
     const ink = document.createElementNS(svgNs, 'svg');
     ink.setAttribute('class', 'ink');
-    ink.setAttribute('viewBox', '0 0 1000 562.5');
+    ink.setAttribute('viewBox', `0 0 1000 ${ratioSpec.viewBoxHeight}`);
     ink.setAttribute('preserveAspectRatio', 'none');
     ink.setAttribute('aria-hidden', 'true');
     stageFrame.append(stage, ink);
     section.append(stageFrame);
     deckHost.append(section);
     await renderStage(stage, data.stage, frame.slide, frame.step);
-    renderInk(ink, frame.strokes, frame.slide.id, frame.step);
+    renderInk(ink, frame.strokes, frame.slide.id, frame.step, data.stage.master?.aspectRatio);
   }
   await Promise.all(
     [...deckHost.querySelectorAll<HTMLImageElement>('img')].map(img =>

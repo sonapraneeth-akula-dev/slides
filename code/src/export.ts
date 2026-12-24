@@ -13,6 +13,7 @@ import type { Stroke } from './render';
 import { getEmbeddedBundle } from './runtime-assets';
 import { ensureSampleImage, readDeckAsset } from './sample-image';
 import { sampleImageReference } from './sample-image-reference';
+import { resolveAspectRatio, type AspectRatioSpec } from './slide-options';
 import type { Talk } from './session';
 
 export type ExportFormat = 'html' | 'pdf';
@@ -24,8 +25,9 @@ export interface ExportOptions {
   includeMarks?: boolean;
 }
 
-const exportLayoutCss = `
-@page { size: 1280px 720px; margin: 0; }
+function buildExportLayoutCss(spec: AspectRatioSpec): string {
+  return `
+@page { size: ${spec.widthPx}px ${spec.heightPx}px; margin: 0; }
 body.export-body { margin: 0; background: #0b111c; color: #e2e8f0; font-family: var(--font-sans, system-ui, -apple-system, sans-serif); }
 .export-toolbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 16px; background: #0f172a; border-bottom: 1px solid #1e293b; }
 .export-toolbar strong { margin-right: auto; font-size: 14px; color: #f8fafc; }
@@ -33,11 +35,11 @@ body.export-body { margin: 0; background: #0b111c; color: #e2e8f0; font-family: 
 .export-toolbar button { min-height: 28px; padding: 3px 9px; border: 1px solid #334155; border-radius: 0; background: #1e293b; color: #f8fafc; cursor: pointer; font: inherit; font-size: 13px; }
 .export-toolbar button:hover:not(:disabled) { background: #334155; }
 .export-toolbar button:disabled { opacity: 0.45; cursor: default; }
-.export-deck { display: grid; gap: 24px; padding: 24px; max-width: 1328px; margin: 0 auto; }
+.export-deck { display: grid; gap: 24px; padding: 24px; max-width: ${spec.widthPx + 48}px; margin: 0 auto; }
 body.export-body[data-mode="single"] .export-deck { padding: 16px; min-height: calc(100dvh - 52px); place-items: center; }
 body.export-body[data-mode="single"] .export-slide:not([data-active="true"]) { display: none; }
-.export-slide { width: min(100%, 1280px); margin: 0 auto; }
-.export-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.export-slide { width: min(100%, ${spec.widthPx}px); margin: 0 auto; }
+.export-frame { position: relative; width: 100%; aspect-ratio: ${spec.cssRatio}; container-type: inline-size; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
 .export-frame .stage { width: 100%; height: 100%; font-size: clamp(12px, 1.8cqw, 24px); overflow: hidden; }
 .export-frame .special-fence[data-kind="mermaid"] { display: grid; place-items: center; min-height: min(32cqw, 300px); }
 .export-frame .special-fence[data-kind="mermaid"] svg { max-width: 100%; max-height: min(38cqw, 340px); height: auto; }
@@ -46,12 +48,13 @@ body.export-body[data-mode="single"] .export-slide:not([data-active="true"]) { d
   .export-toolbar { display: none !important; }
   .export-deck { display: block; padding: 0; max-width: none; margin: 0; }
   body.export-body[data-mode="single"] .export-slide:not([data-active="true"]) { display: block; }
-  .export-slide { width: 1280px; height: 720px; page-break-after: always; break-after: page; margin: 0; overflow: hidden; }
+  .export-slide { width: ${spec.widthPx}px; height: ${spec.heightPx}px; page-break-after: always; break-after: page; margin: 0; overflow: hidden; }
   .export-slide:last-child { page-break-after: auto; break-after: auto; }
-  .export-frame { width: 1280px; height: 720px; box-shadow: none; }
+  .export-frame { width: ${spec.widthPx}px; height: ${spec.heightPx}px; box-shadow: none; }
   .export-frame .stage { font-size: 22px; }
 }
 `;
+}
 
 const viewerControlScript = `(() => {
   const slides = [...document.querySelectorAll('.export-slide')];
@@ -97,28 +100,29 @@ const viewerControlScript = `(() => {
   update();
 })();`;
 
-let cachedCss: string | undefined;
+let cachedBaseCss: string | undefined;
 let cachedPlayerJs: string | undefined;
 
-async function loadExportCss(): Promise<string> {
-  if (cachedCss) return cachedCss;
-  const prebuilt = join(process.cwd(), 'build', 'export.css');
-  if (existsSync(prebuilt)) {
-    cachedCss = `${await readFile(prebuilt, 'utf8')}\n${exportLayoutCss}`;
-    return cachedCss;
+async function loadExportCss(spec: AspectRatioSpec): Promise<string> {
+  if (!cachedBaseCss) {
+    const prebuilt = join(process.cwd(), 'build', 'export.css');
+    if (existsSync(prebuilt)) {
+      cachedBaseCss = await readFile(prebuilt, 'utf8');
+    } else {
+      const embedded = getEmbeddedBundle();
+      if (embedded?.exportCss) {
+        cachedBaseCss = embedded.exportCss;
+      } else {
+        const [appCss, hljsCss, katexRawCss] = await Promise.all([
+          readFile(join(process.cwd(), 'src', 'styles.css'), 'utf8'),
+          readFile(join(process.cwd(), 'node_modules', 'highlight.js', 'styles', 'github.css'), 'utf8'),
+          readFile(join(process.cwd(), 'node_modules', 'katex', 'dist', 'katex.min.css'), 'utf8'),
+        ]);
+        cachedBaseCss = `${katexRawCss.replace(/@font-face\{[^}]*\}/g, '')}\n${hljsCss}\n${appCss}`;
+      }
+    }
   }
-  const embedded = getEmbeddedBundle();
-  if (embedded?.exportCss) {
-    cachedCss = `${embedded.exportCss}\n${exportLayoutCss}`;
-    return cachedCss;
-  }
-  const [appCss, hljsCss, katexRawCss] = await Promise.all([
-    readFile(join(process.cwd(), 'src', 'styles.css'), 'utf8'),
-    readFile(join(process.cwd(), 'node_modules', 'highlight.js', 'styles', 'github.css'), 'utf8'),
-    readFile(join(process.cwd(), 'node_modules', 'katex', 'dist', 'katex.min.css'), 'utf8'),
-  ]);
-  cachedCss = `${katexRawCss.replace(/@font-face\{[^}]*\}/g, '')}\n${hljsCss}\n${appCss}\n${exportLayoutCss}`;
-  return cachedCss;
+  return `${cachedBaseCss}\n${buildExportLayoutCss(spec)}`;
 }
 
 async function loadExportPlayerJs(): Promise<string> {
@@ -316,8 +320,9 @@ async function printPdfViaBrowserCli(executablePath: string, html: string): Prom
 }
 
 async function renderArtifact(data: ExportDocumentData, format: ExportFormat, annotated: boolean): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; filename: string }> {
+  const ratioSpec = resolveAspectRatio(data.stage.master?.aspectRatio);
   const [css, playerJs, browserInfo] = await Promise.all([
-    loadExportCss(),
+    loadExportCss(ratioSpec),
     loadExportPlayerJs(),
     resolveChromiumExecutable(),
   ]);
@@ -339,7 +344,7 @@ async function renderArtifact(data: ExportDocumentData, format: ExportFormat, an
   }
   const browser = await browserInfo.chromium.launch({ executablePath: browserInfo.executablePath, headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width: ratioSpec.widthPx, height: ratioSpec.heightPx }, reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.route('**/*', route => route.abort());
     await page.setContent(bootstrapRenderHtml(data.stage.title, css, playerJs, data, false), { waitUntil: 'domcontentloaded' });
@@ -352,8 +357,8 @@ async function renderArtifact(data: ExportDocumentData, format: ExportFormat, an
     if (renderError) throw new LibraryError(500, `Export rendering failed: ${renderError}`);
     if (format === 'pdf') {
       const pdfBuffer = await page.pdf({
-        width: '1280px',
-        height: '720px',
+        width: `${ratioSpec.widthPx}px`,
+        height: `${ratioSpec.heightPx}px`,
         printBackground: true,
         margin: { top: '0', right: '0', bottom: '0', left: '0' },
       });

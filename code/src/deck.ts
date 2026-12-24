@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { layouts, metadataPositions, metadataValues, themeNames, type DocumentMeta } from './slide-options';
+import { aspectRatios, layouts, metadataPositions, metadataValues, themeNames, type AspectRatio, type DocumentMeta } from './slide-options';
 import { validFontFamily } from './font-family';
 import { parseAssetReference, sampleImageReference } from './sample-image-reference';
 
@@ -128,12 +128,13 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
     else if (sizes.has(key) && (typeof value !== 'number' || value < 12 || value > 120)) fail(2, `${key} must be between 12 and 120`);
     else if (insets.has(key) && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 20)) fail(2, `${key} must be between 0 and 20 percent`);
     else if (key === 'headingPlacement' && !['left', 'center', 'right'].includes(String(value))) fail(2, 'Unknown heading placement');
+    else if (key === 'aspectRatio' && (typeof value !== 'string' || !aspectRatios.includes(value as AspectRatio))) fail(2, 'Unknown aspectRatio');
     else if (key === 'footerNumber' && typeof value !== 'boolean') fail(2, 'footerNumber must be boolean');
     else if (metadataKeys.has(key) && (typeof value !== 'string' || !allowedMetadata.has(value as typeof metadataValues[number]))) fail(2, `Invalid metadata for ${key}`);
     else if (key === 'background' && !['solid', 'gradient', 'band'].includes(String(value))) fail(2, 'Unknown background');
     else if (key === 'backdrop' && !['off', 'drift'].includes(String(value))) fail(2, 'Unknown backdrop');
     else if (['logo', 'footer'].includes(key) && typeof value !== 'string') fail(2, `${key} must be text`);
-    else if (!['logo', 'footer', 'footerNumber', 'background', 'backdrop', 'headingPlacement'].includes(key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
+    else if (!['logo', 'footer', 'footerNumber', 'background', 'backdrop', 'headingPlacement', 'aspectRatio'].includes(key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
   }
   const effectiveMaster = { ...master };
   delete effectiveMaster.metadata;

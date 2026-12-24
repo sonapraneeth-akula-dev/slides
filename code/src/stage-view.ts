@@ -22,7 +22,7 @@ export async function drawStage(
   mask.dataset.mode = mode;
   mask.textContent = mode === 'blackout' ? 'Blackout' : '';
   frame.dataset.mode = mode;
-  renderInk(ink, snapshot.overlay?.strokes || [], snapshot.slideId, snapshot.step);
+  renderInk(ink, snapshot.overlay?.strokes || [], snapshot.slideId, snapshot.step, snapshot.stage.master?.aspectRatio);
   if (laser) drawPointer(laser, snapshot.overlay?.laser);
 }
 

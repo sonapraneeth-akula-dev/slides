@@ -2,7 +2,7 @@ import { clearTheme, deleteSlide, duplicateSlide, editableLines, findSlideOffset
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
-import { metadataPositions, metadataValues, type MetadataKey } from './slide-options';
+import { aspectRatioSpecs, aspectRatios, metadataPositions, metadataValues, type MetadataKey } from './slide-options';
 import { validFontFamily } from './font-family';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
 import { consumeEventStream } from './sse';
@@ -909,6 +909,7 @@ const masterFields: MasterField[] = [
   { section: 'Theme', name: 'text', label: 'Text color', type: 'color' },
   { section: 'Theme', name: 'accent', label: 'Accent', type: 'color' },
   { section: 'Theme', name: 'muted', label: 'Muted text', type: 'color' },
+  { section: 'Theme', name: 'aspectRatio', label: 'Slide size', type: 'select', fallback: '16:9' },
   { section: 'Heading', name: 'headingPlacement', label: 'Heading placement', type: 'select', fallback: 'left' },
   { section: 'Heading', name: 'headingFont', label: 'Heading font', type: 'font' },
   { section: 'Heading', name: 'headingSize', label: 'Heading size', type: 'number', min: 12, max: 120, fallback: '80' },
@@ -971,6 +972,7 @@ function openSettings(): void {
         }
       } else {
         const options = field.name === 'theme' ? themeNames.map(name => [name, name])
+          : field.name === 'aspectRatio' ? aspectRatios.map(ratio => [ratio, aspectRatioSpecs[ratio].label])
           : field.name === 'headingPlacement' ? [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]
           : [
             ['none', 'None'], ['slideNumber', 'Slide number / total'], ['deckTitle', 'Presentation title'],
