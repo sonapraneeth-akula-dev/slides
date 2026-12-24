@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } fr
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFileCb);
+import { envLibraryRoot } from './app-env';
 import { compileDeck, playableDeck, type DocumentMeta } from './deck';
 import { renderDeck } from './presentation-model';
 import type { Slide as RenderedSlide } from './render';
@@ -23,8 +24,9 @@ export interface DeckCoverPreview {
 
 const extensions = new Set(['.md', '.mdx']);
 export const defaultLibraryRoot = join(homedir(), '.slides');
-const overriddenRoot = process.env.SLIDES_LIBRARY !== undefined;
-export const libraryRoot = resolve(process.env.SLIDES_LIBRARY ?? defaultLibraryRoot);
+const envRoot = process.env.SLIDES_LIBRARY === undefined ? envLibraryRoot() : undefined;
+const overriddenRoot = process.env.SLIDES_LIBRARY !== undefined || envRoot !== undefined;
+export const libraryRoot = resolve(process.env.SLIDES_LIBRARY ?? envRoot ?? defaultLibraryRoot);
 export const presentationsRoot = overriddenRoot ? join(libraryRoot, 'presentations') : join(homedir(), 'Presentations');
 export const featureToursRoot = join(libraryRoot, 'feature-tours');
 export const templatesRoot = join(libraryRoot, 'templates');

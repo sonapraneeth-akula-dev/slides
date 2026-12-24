@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { envHostPort, isProxyHost } from './app-env';
 import { publicAssetPath } from './asset-path';
 import { compileDeck } from './deck';
 import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, featureToursRoot, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, readDeckBaseline, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
@@ -228,8 +229,9 @@ export function privateRouter(port: number, options?: RouterOptions) {
   return async (request: Request): Promise<Response> => {
     try {
       const url = new URL(request.url);
-      if (request.headers.get('host') !== `127.0.0.1:${port}` ||
-          (request.headers.has('origin') && request.headers.get('origin') !== `http://127.0.0.1:${port}`)) {
+      const hostOk = request.headers.get('host') === `127.0.0.1:${port}` &&
+        (!request.headers.has('origin') || request.headers.get('origin') === `http://127.0.0.1:${port}`);
+      if (!hostOk && !isProxyHost(request.headers.get('host'), request.headers.get('origin'))) {
         throw new LibraryError(403, 'Invalid host or origin');
       }
       const path = url.pathname;
@@ -498,7 +500,7 @@ export function privateRouter(port: number, options?: RouterOptions) {
 
 export function startHost(port = 0, options?: RouterOptions) {
   let router: ReturnType<typeof privateRouter>;
-  const server = Bun.serve({ hostname: '127.0.0.1', port, idleTimeout: 30, fetch(request: Request): Promise<Response> { return router(request); } });
+  const server = Bun.serve({ hostname: process.env.HOST ?? '127.0.0.1', port, idleTimeout: 30, fetch(request: Request): Promise<Response> { return router(request); } });
   if (!server.port) throw new Error('Owner listener has no port');
   router = privateRouter(server.port, options);
   return server;
@@ -508,7 +510,7 @@ if (import.meta.main) {
   if (process.env.SLIDES_DEV_MODE !== '1' && !(await hasUiAssets())) {
     throw new Error('Static UI missing; run bun run build from the code directory first.');
   }
-  const port = process.env.SLIDES_DEV_MODE === '1' ? Number(process.env.SLIDES_DEV_API_PORT) : 0;
+  const port = process.env.SLIDES_DEV_MODE === '1' ? Number(process.env.SLIDES_DEV_API_PORT) : Number(process.env.PORT ?? envHostPort() ?? 0);
   if (process.env.SLIDES_DEV_MODE === '1' && (!Number.isInteger(port) || port < 1024 || port > 65535)) {
     throw new Error('Invalid development API port.');
   }

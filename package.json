@@ -1,0 +1,20 @@
+{
+  "name": "slides-root",
+  "private": true,
+  "packageManager": "bun@1.5.0",
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "scripts": {
+    "dev": "bun run --cwd code dev",
+    "build:prod": "bun run --cwd code build:prod",
+    "start:test": "bun run --cwd code start:test",
+    "start:ppe": "bun run --cwd code start:ppe",
+    "start:prod": "bun run --cwd code start:prod",
+    "env:dev": "bun run --cwd code env:dev",
+    "env:test": "bun run --cwd code env:test",
+    "env:ppe": "bun run --cwd code env:ppe",
+    "env:prod": "bun run --cwd code env:prod",
+    "test": "bun run --cwd code test"
+  }
+}
