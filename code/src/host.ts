@@ -4,7 +4,7 @@ import { publicAssetPath } from './asset-path';
 import { compileDeck } from './deck';
 import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, featureToursRoot, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
 import { checkAssetAtDirectory, lintDeck } from './lint';
-import { createTalk, endTalk, event, getTalk, localAudienceStream, presenterStream, privateState, publicState, publicViewers, setPointer, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
+import { clearSavedTalkMarks, createTalk, endTalk, event, getTalk, localAudienceStream, persistTalkMarks, presenterStream, privateState, publicState, publicViewers, restoreTalkMarks, setPointer, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
 import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type RevealExportMode } from './export';
 import { presenterSession, publicSnapshot, renderDeck } from './presentation-model';
 import { hasUiAssets, readFeatureTourBundle, readLeakMonShowcaseBundle, readPublicDistAsset } from './runtime-assets';
@@ -339,14 +339,28 @@ export function privateRouter(port: number, options?: RouterOptions) {
           const talk = await createTalk(requireString(data, 'deckId'), requireString(data, 'revision'));
           return response(presenterSession(privateState(talk), publicTalkAssetBase(talk)), 201);
         }
-        const talkMatch = /^\/api\/sessions\/([a-f0-9-]+)(?:\/(events|share|pointer|stream|export))?$/.exec(path);
+        const talkMatch = /^\/api\/sessions\/([a-f0-9-]+)(?:\/(events|share|pointer|stream|export|annotations))?$/.exec(path);
         if (talkMatch) {
           const talk = getTalk(talkMatch[1]);
           if (!talkMatch[2] && request.method === 'GET') return response(presenterSession(privateState(talk), publicTalkAssetBase(talk)));
           if (!talkMatch[2] && request.method === 'DELETE') {
             const data = await body(request);
-            endTalk(talk, data.discardMarks === true);
+            if (data.saveMarks === true) {
+              await persistTalkMarks(talk);
+              endTalk(talk, true);
+            } else {
+              endTalk(talk, data.discardMarks === true);
+            }
             return response({ ended: true });
+          }
+          if (talkMatch[2] === 'annotations' && request.method === 'POST') {
+            const data = await body(request);
+            const action = requireString(data, 'action');
+            if (action === 'save') await persistTalkMarks(talk);
+            else if (action === 'load') await restoreTalkMarks(talk);
+            else if (action === 'clear-saved') await clearSavedTalkMarks(talk);
+            else throw new LibraryError(400, 'Unknown annotations action');
+            return response(presenterSession(privateState(talk), publicTalkAssetBase(talk)));
           }
           if (talkMatch[2] === 'events' && request.method === 'POST') {
             event(talk, await body(request));

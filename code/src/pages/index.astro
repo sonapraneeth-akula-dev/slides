@@ -190,6 +190,8 @@ import '../styles.css';
               <button type="button" id="presenter-export-html">Export to HTML</button>
             </div></details>
             <button type="button" id="save-annotations" disabled>Save annotations</button>
+            <button type="button" id="persist-ink" disabled>Keep ink on disk</button>
+            <button type="button" id="load-ink" hidden>Load saved ink</button>
           </div>
         </aside>
       </main>
@@ -236,6 +238,7 @@ import '../styles.css';
         <button type="button" data-close="end-dialog">Cancel</button>
         <button type="button" id="end-export-pdf" hidden>Export annotated PDF</button>
         <button type="button" id="end-export-html" hidden>Export annotated HTML</button>
+        <button type="button" id="end-keep-ink" hidden>Keep ink &amp; end</button>
         <button type="button" id="confirm-end" class="danger">End presentation</button>
       </div>
     </dialog>

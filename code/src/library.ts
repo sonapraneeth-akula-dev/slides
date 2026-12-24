@@ -309,6 +309,111 @@ export async function openDeck(id: string) {
   return { id, text, revision, ...compileDeck(text, await filenameTitle(id)) };
 }
 
+export interface PersistedMark {
+  readonly slideId: string;
+  readonly step: number;
+  readonly tool: 'pen' | 'highlight';
+  readonly color: string;
+  readonly width: number;
+  readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>;
+}
+
+function isValidPersistedMark(raw: unknown): raw is PersistedMark {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const mark = raw as Record<string, unknown>;
+  return typeof mark.slideId === 'string' && /^[A-Za-z][\w-]*$/.test(mark.slideId) &&
+    typeof mark.step === 'number' && Number.isInteger(mark.step) && mark.step >= 0 && mark.step <= 500 &&
+    (mark.tool === 'pen' || mark.tool === 'highlight') &&
+    typeof mark.color === 'string' && /^#[\da-fA-F]{6}$/.test(mark.color) &&
+    typeof mark.width === 'number' && Number.isFinite(mark.width) && mark.width >= 1 && mark.width <= 30 &&
+    Array.isArray(mark.points) && mark.points.length >= 2 && mark.points.length <= 2000 &&
+    mark.points.every(pt =>
+      Boolean(pt) && typeof pt === 'object' &&
+      typeof (pt as { x?: unknown }).x === 'number' && Number.isFinite((pt as { x: number }).x) &&
+      (pt as { x: number }).x >= 0 && (pt as { x: number }).x <= 1 &&
+      typeof (pt as { y?: unknown }).y === 'number' && Number.isFinite((pt as { y: number }).y) &&
+      (pt as { y: number }).y >= 0 && (pt as { y: number }).y <= 1,
+    );
+}
+
+async function sidecarPathFor(id: string): Promise<string> {
+  const deckPath = await pathFor(id);
+  const sidecar = `${deckPath}.annotations.json`;
+  try {
+    await lstat(sidecar);
+    if (await hasSymlink(sidecar)) {
+      throw new LibraryError(403, 'Annotations sidecar must not be a symlink');
+    }
+  } catch (error) {
+    if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
+  }
+  return sidecar;
+}
+
+export async function hasDeckAnnotations(id: string): Promise<boolean> {
+  try {
+    const sidecar = await sidecarPathFor(id);
+    const info = await stat(sidecar);
+    return info.isFile() && info.size > 0 && info.size <= 2_000_000;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+export async function loadDeckAnnotations(id: string): Promise<PersistedMark[]> {
+  const sidecar = await sidecarPathFor(id);
+  let content: string;
+  try {
+    const info = await stat(sidecar);
+    if (!info.isFile() || info.size > 2_000_000) throw new LibraryError(400, 'Annotations sidecar exceeds 2 MB');
+    content = await readFile(sidecar, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
+    throw error;
+  }
+  let parsed: unknown;
+  try { parsed = JSON.parse(content); }
+  catch { throw new LibraryError(422, 'Annotations sidecar is malformed JSON'); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new LibraryError(422, 'Invalid annotations sidecar structure');
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (obj.formatVersion !== 1 || !Array.isArray(obj.marks) || obj.marks.length > 500 || !obj.marks.every(isValidPersistedMark)) {
+    throw new LibraryError(422, 'Invalid annotations sidecar marks');
+  }
+  return obj.marks;
+}
+
+export async function saveDeckAnnotations(id: string, marks: readonly PersistedMark[]): Promise<void> {
+  if (marks.length > 500 || !marks.every(isValidPersistedMark)) {
+    throw new LibraryError(400, 'Invalid annotations payload');
+  }
+  const sidecar = await sidecarPathFor(id);
+  if (marks.length === 0) {
+    await unlink(sidecar).catch(err => {
+      if (!(err instanceof Error) || !('code' in err) || err.code !== 'ENOENT') throw err;
+    });
+    return;
+  }
+  const payload = JSON.stringify({ formatVersion: 1, marks }, null, 2);
+  const temp = `${sidecar}.${randomUUID()}.tmp`;
+  try {
+    await writeIndex(temp, payload);
+    await rename(temp, sidecar);
+  } catch (error) {
+    await unlink(temp).catch(() => {});
+    throw error;
+  }
+}
+
+export async function deleteDeckAnnotations(id: string): Promise<void> {
+  const sidecar = await sidecarPathFor(id);
+  await unlink(sidecar).catch(err => {
+    if (!(err instanceof Error) || !('code' in err) || err.code !== 'ENOENT') throw err;
+  });
+}
+
 export async function listTemplates(customDir = templatesRoot): Promise<DeckTemplateOption[]> {
   const custom: DeckTemplateOption[] = [];
   try {

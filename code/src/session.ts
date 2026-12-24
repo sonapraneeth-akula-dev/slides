@@ -6,7 +6,7 @@ import { assetResponse, readDeckAsset, sampleImageResponse } from './sample-imag
 import { sampleImageUrl } from './sample-image-reference';
 import { audienceProjection, playableDeck, referencedAssets, type Deck } from './deck';
 import { findEraseStrokeIndex } from './history';
-import { LibraryError, openDeck } from './library';
+import { deleteDeckAnnotations, hasDeckAnnotations, LibraryError, loadDeckAnnotations, openDeck, saveDeckAnnotations } from './library';
 import { publicSnapshot } from './presentation-model';
 
 interface Mark { slideId: string; step: number; tool: 'pen' | 'highlight'; color: string; width: number; points: { x: number; y: number }[] }
@@ -18,7 +18,7 @@ export interface Talk {
   id: string; localKey: string; assetToken: string; deckId: string; revision: string; deck: Deck; notes: Record<string, string[]>;
   assets: Map<string, { bytes: Uint8Array<ArrayBuffer>; mime: string }>;
   slideId: string; step: number; sequence: number; started: number;
-  marks: Mark[]; undoneMarks: Mark[]; blackout: boolean; canvas: boolean; laser: { x: number; y: number } | null;
+  marks: Mark[]; undoneMarks: Mark[]; hasSavedMarks: boolean; blackout: boolean; canvas: boolean; laser: { x: number; y: number } | null;
   localClients: Set<{ client: SseClient; assetBase: string }>;
   presenterClients: Set<SseClient>;
   share?: {
@@ -114,10 +114,11 @@ export async function createTalk(deckId: string, revision: string): Promise<Talk
     assets.set(rel, asset);
   }
   const first = deck.slides[0];
+  const savedExists = await hasDeckAnnotations(deckId);
   const talk: Talk = {
     id: randomUUID(), localKey: randomBytes(32).toString('base64url'), assetToken: randomBytes(24).toString('base64url'),
     deckId, revision, deck, assets, notes: Object.fromEntries(deck.slides.map(slide => [slide.id, slide.notes])),
-    slideId: first.id, step: 0, sequence: 0, started: Date.now(), marks: [], undoneMarks: [], blackout: false, canvas: false, laser: null,
+    slideId: first.id, step: 0, sequence: 0, started: Date.now(), marks: [], undoneMarks: [], hasSavedMarks: savedExists, blackout: false, canvas: false, laser: null,
     localClients: new Set(), presenterClients: new Set(),
   };
   talks.set(talk.id, talk);
@@ -173,9 +174,37 @@ export function viewerName(value: string | null): string {
 export function privateState(talk: Talk) {
   return {
     id: talk.id, localKey: talk.localKey, deckId: talk.deckId, revision: talk.revision, deck: talk.deck,
-    notes: talk.notes, started: talk.started, hasMarks: talk.marks.length > 0, ...publicState(talk),
+    notes: talk.notes, started: talk.started, hasMarks: talk.marks.length > 0, hasSavedMarks: talk.hasSavedMarks, ...publicState(talk),
     share: talk.share ? { address: talk.share.address, port: talk.share.port, url: `http://${talk.share.address}:${talk.share.port}/audience/#${talk.share.key}`, reachability: 'unverified', viewers: activeViewers(talk.share.viewers) } : null
   };
+}
+
+export async function persistTalkMarks(talk: Talk): Promise<void> {
+  await saveDeckAnnotations(talk.deckId, talk.marks);
+  talk.hasSavedMarks = talk.marks.length > 0;
+}
+
+export async function restoreTalkMarks(talk: Talk): Promise<void> {
+  const saved = await loadDeckAnnotations(talk.deckId);
+  const slidesById = new Map(talk.deck.slides.map(slide => [slide.id, slide]));
+  talk.marks = saved
+    .filter(mark => slidesById.has(mark.slideId))
+    .map(mark => ({
+      slideId: mark.slideId,
+      step: Math.min(mark.step, slidesById.get(mark.slideId)!.reveals),
+      tool: mark.tool,
+      color: mark.color,
+      width: mark.width,
+      points: mark.points.map(pt => ({ x: pt.x, y: pt.y })),
+    }));
+  talk.undoneMarks = [];
+  talk.sequence++;
+  broadcastState(talk);
+}
+
+export async function clearSavedTalkMarks(talk: Talk): Promise<void> {
+  await deleteDeckAnnotations(talk.deckId);
+  talk.hasSavedMarks = false;
 }
 
 export function event(talk: Talk, data: Record<string, unknown>) {

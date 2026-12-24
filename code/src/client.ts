@@ -18,7 +18,7 @@ type LibraryEntry = {
 };
 type Diagnostic = { severity: string; message: string; code?: string; sourceSpan?: { start?: number; end?: number }; slideId?: string };
 type DeckResponse = { text: string; revision: string; deck: Deck | null; diagnostics: Diagnostic[] };
-type SessionResponse = { sessionId: string; localKey: string; hasMarks?: boolean; snapshot: Snapshot; notes: Record<string, string> };
+type SessionResponse = { sessionId: string; localKey: string; hasMarks?: boolean; hasSavedMarks?: boolean; snapshot: Snapshot; notes: Record<string, string> };
 type BootstrapResponse = { token: string; library: LibraryEntry[]; templates?: DeckTemplateOption[]; devMode: boolean; interfaces: string[]; initialDeckId?: string };
 type Page = 'library' | 'editor' | 'presentation';
 type View = 'source' | 'split' | 'preview';
@@ -1319,6 +1319,8 @@ function drawPresenter(): void {
   $('redo').toggleAttribute('disabled', !snapshot.overlay?.canRedo);
   $('clear').toggleAttribute('disabled', !snapshot.overlay?.strokes?.length);
   $('save-annotations').toggleAttribute('disabled', !session.hasMarks && !snapshot.overlay?.strokes?.length);
+  $('persist-ink').toggleAttribute('disabled', !session.hasMarks && !snapshot.overlay?.strokes?.length);
+  $('load-ink').hidden = !session.hasSavedMarks;
   text('share-info', sharing
     ? `Audience URL: ${shareUrl} — network reachability unverified. Share only with trusted viewers.`
     : 'Local only. Sharing is off.');
@@ -1344,20 +1346,22 @@ async function sendEvent(action: string, extra: Record<string, unknown> = {}): P
   if (!session || eventPending) return;
   eventPending = true;
   try {
-    const result = await request<{ snapshot: Snapshot; notes: Record<string, string>; hasMarks?: boolean }>(
+    const result = await request<{ snapshot: Snapshot; notes: Record<string, string>; hasMarks?: boolean; hasSavedMarks?: boolean }>(
       `/api/sessions/${encodeURIComponent(session.sessionId)}/events`, 'POST',
       { sequence: session.snapshot.sequence, action, ...extra });
     session.snapshot = result.snapshot;
     session.notes = result.notes;
     session.hasMarks = result.hasMarks === true;
+    session.hasSavedMarks = result.hasSavedMarks === true;
     drawPresenter();
   } catch (error) {
     errorNotice(error);
     try {
-      const current = await request<{ snapshot: Snapshot; notes: Record<string, string>; hasMarks?: boolean }>(`/api/sessions/${encodeURIComponent(session.sessionId)}`);
+      const current = await request<{ snapshot: Snapshot; notes: Record<string, string>; hasMarks?: boolean; hasSavedMarks?: boolean }>(`/api/sessions/${encodeURIComponent(session.sessionId)}`);
       session.snapshot = current.snapshot;
       session.notes = current.notes;
       session.hasMarks = current.hasMarks === true;
+      session.hasSavedMarks = current.hasSavedMarks === true;
       drawPresenter();
     } catch (refreshError) { status(`Presentation disconnected: ${message(refreshError)}`, true); }
   } finally { eventPending = false; }
@@ -1685,6 +1689,22 @@ function wire(): void {
   $('presenter-export-pdf').addEventListener('click', () => { void exportFromPresenter('pdf', true); });
   $('presenter-export-html').addEventListener('click', () => { void exportFromPresenter('html', true); });
   $('save-annotations').addEventListener('click', () => { void exportFromPresenter('pdf', true); });
+  $('persist-ink').addEventListener('click', async () => {
+    if (!session) return;
+    try {
+      session = await request<SessionResponse>(`/api/sessions/${encodeURIComponent(session.sessionId)}/annotations`, 'POST', { action: 'save' });
+      drawPresenter();
+      notify('Saved ink annotations to disk sidecar.');
+    } catch (error) { errorNotice(error); }
+  });
+  $('load-ink').addEventListener('click', async () => {
+    if (!session) return;
+    try {
+      session = await request<SessionResponse>(`/api/sessions/${encodeURIComponent(session.sessionId)}/annotations`, 'POST', { action: 'load' });
+      drawPresenter();
+      notify('Loaded saved ink annotations.');
+    } catch (error) { errorNotice(error); }
+  });
   $('end-export-pdf').addEventListener('click', () => { void exportFromPresenter('pdf', true); });
   $('end-export-html').addEventListener('click', () => { void exportFromPresenter('html', true); });
   $('use-disk').addEventListener('click', () => {
@@ -1846,16 +1866,18 @@ function wire(): void {
     const marked = Boolean(session.hasMarks || session.snapshot.overlay?.strokes?.length);
     $('end-export-pdf').hidden = !marked;
     $('end-export-html').hidden = !marked;
+    $('end-keep-ink').hidden = !marked;
     text('end-warning', marked
-      ? 'Audience windows will stop receiving updates. Export annotated slides now or end to discard live ink.'
+      ? 'Audience windows will stop receiving updates. Export or keep annotated slides now, or end to discard live ink.'
       : 'Audience windows will stop receiving updates.');
     dialog('end-dialog').showModal();
   });
-  $('confirm-end').addEventListener('click', async () => {
+  const finishPresentation = async (saveMarks: boolean): Promise<void> => {
     if (!session) return;
     let alreadyStopped = false;
     try {
-      await request(`/api/sessions/${encodeURIComponent(session.sessionId)}`, 'DELETE', { discardMarks: true });
+      await request(`/api/sessions/${encodeURIComponent(session.sessionId)}`, 'DELETE',
+        saveMarks ? { saveMarks: true, discardMarks: true } : { discardMarks: true });
     } catch (error) {
       if (error instanceof ApiError && error.status === 404 && error.message === 'Presentation not found') {
         alreadyStopped = true;
@@ -1874,7 +1896,10 @@ function wire(): void {
     text('page-title', compiled?.title || 'Editor');
     updateEditor();
     if (alreadyStopped) notify('Presentation is no longer active. Returned to the editor.');
-  });
+    else if (saveMarks) notify('Saved ink annotations to disk and ended presentation.');
+  };
+  $('end-keep-ink').addEventListener('click', () => { void finishPresentation(true); });
+  $('confirm-end').addEventListener('click', () => { void finishPresentation(false); });
   document.addEventListener('keydown', event => {
     if (page === 'editor' && (event.ctrlKey || event.metaKey) && !event.altKey) {
       const lower = event.key.toLowerCase();

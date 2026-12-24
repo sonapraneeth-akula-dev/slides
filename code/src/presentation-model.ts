@@ -97,6 +97,7 @@ export interface PrivateState extends PublicState {
   localKey: string;
   started: number;
   hasMarks?: boolean;
+  hasSavedMarks?: boolean;
 }
 
 function overlay(state: PublicState): Snapshot['overlay'] {
@@ -131,7 +132,10 @@ export function publicSnapshot(state: PublicState, assetBase?: string): Snapshot
 export function presenterSession(state: PrivateState, assetBase?: string) {
   const deck = renderDeck(state.deck, assetBase);
   return {
-    sessionId: state.id, localKey: state.localKey, hasMarks: state.hasMarks === true, snapshot: {
+    sessionId: state.id, localKey: state.localKey,
+    hasMarks: state.hasMarks === true,
+    hasSavedMarks: state.hasSavedMarks === true,
+    snapshot: {
       schemaVersion: state.schemaVersion, sessionId: state.id, sequence: state.sequence,
       slideId: state.slideId, step: state.step, stage: deck,
       overlay: overlay(state), ended: false,
