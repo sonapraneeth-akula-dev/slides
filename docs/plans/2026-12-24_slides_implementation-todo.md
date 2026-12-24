@@ -26,7 +26,7 @@
 ### Bounded Partial Local Enhancements (Optional Safe Subset of Section 6.2)
 
 - [x] **A-15 (`#29` · XS · Med) — Extended Markdown Inline Formatting**: Support `~~strikethrough~~`, `^superscript^`, and `~subscript~` in `render.ts` without WordArt bloat.
-- [ ] **A-16 (`#28` · S · Med) — Preview Inline Editing for Headings & Plain List Items**: Extend `editableLines` in `source-edit.ts` to allow direct preview wording fixes on `#` headings and plain `- ` / `1. ` list items.
+- [x] **A-16 (`#28` · S · Med) — Preview Inline Editing for Headings & Plain List Items**: Extend `editableLines` in `source-edit.ts` to allow direct preview wording fixes on `#` headings and plain `- ` / `1. ` list items.
 - [ ] **A-17 (`#72` · S · Med-High) — Offline LAN Share SVG QR Code**: Render a zero-dependency local SVG QR code for the LAN audience URL in `#share-viewers` (`index.astro`, `client.ts`).
 
 ---

@@ -1,4 +1,4 @@
-import { clearTheme, deleteSlide, duplicateSlide, editableLines, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replacePlainLine, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
 import { builtInTemplates, type DeckTemplateOption } from './templates';
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage } from './stage-view';
@@ -814,41 +814,74 @@ async function updatePreview(): Promise<void> {
         stage.dataset.rendered = 'true';
         void renderStage(stage, deck, slide, slide.reveals.length).then(() => {
           if (!card.isConnected || compiled !== deck || !canEditPreview()) return;
-          const sourceLines = editableLines(sourceInput.value, slide.id, slide.body);
+          const sourceBlocks = editableBlocks(sourceInput.value, slide.id, slide.body);
           const rendered = stage.querySelector('.slide-content > .slide-markdown');
           if (!rendered?.classList.contains('slide-markdown')) return;
-          const paragraphs = new Map<string, HTMLElement[]>();
+          const domByKey = new Map<string, HTMLElement[]>();
+          const addTarget = (kind: string, el: HTMLElement): void => {
+            const key = `${kind}:${el.textContent || ''}`;
+            domByKey.set(key, [...domByKey.get(key) || [], el]);
+          };
           for (const element of rendered.children) {
-            if (!(element instanceof HTMLParagraphElement)) continue;
-            const value = element.textContent || '';
-            paragraphs.set(value, [...paragraphs.get(value) || [], element]);
+            if (element instanceof HTMLParagraphElement) addTarget('paragraph', element);
+            else if (element instanceof HTMLHeadingElement && /^H[1-3]$/.test(element.tagName)) addTarget('heading', element);
+            else if (element instanceof HTMLUListElement || element instanceof HTMLOListElement) {
+              for (const li of element.children) {
+                if (li instanceof HTMLLIElement && !li.querySelector('ul, ol')) addTarget('list-item', li);
+              }
+            }
           }
-          const byText = new Map<string, typeof sourceLines>();
-          for (const line of sourceLines) byText.set(line.display, [...byText.get(line.display) || [], line]);
-          for (const [value, lines] of byText) {
-            const matches = paragraphs.get(value);
-            if (!matches || matches.length !== lines.length) continue;
-            matches.forEach((paragraph, index) => {
-              const line = lines[index];
-              paragraph.contentEditable = 'plaintext-only';
-              paragraph.setAttribute('role', 'textbox');
-              paragraph.setAttribute('aria-label', `Edit plain text on slide ${slide.index + 1}, paragraph ${sourceLines.indexOf(line) + 1}`);
-              paragraph.setAttribute('aria-multiline', 'false');
-              paragraph.title = 'Click to edit this plain-text paragraph';
+          const blocksByKey = new Map<string, typeof sourceBlocks>();
+          for (const block of sourceBlocks) {
+            const key = `${block.kind}:${block.display}`;
+            blocksByKey.set(key, [...blocksByKey.get(key) || [], block]);
+          }
+          for (const [key, blocks] of blocksByKey) {
+            const matches = domByKey.get(key);
+            if (!matches || matches.length !== blocks.length) continue;
+            matches.forEach((targetEl, index) => {
+              const block = blocks[index];
+              if (block.kind === 'paragraph') {
+                targetEl.contentEditable = 'plaintext-only';
+                targetEl.setAttribute('role', 'textbox');
+                targetEl.setAttribute('aria-label', `Edit plain text on slide ${slide.index + 1}, block ${sourceBlocks.indexOf(block) + 1}`);
+                targetEl.setAttribute('aria-multiline', 'false');
+                targetEl.title = 'Click to edit this plain-text paragraph';
+              } else {
+                targetEl.dataset.inlineEditable = block.kind;
+                targetEl.tabIndex = 0;
+                targetEl.title = `Click or press Enter to edit this ${block.kind === 'heading' ? 'heading' : 'list item'}`;
+                const activateEdit = (): void => {
+                  if (!canEditPreview() || targetEl.contentEditable === 'plaintext-only') return;
+                  targetEl.contentEditable = 'plaintext-only';
+                  targetEl.focus();
+                };
+                targetEl.addEventListener('click', activateEdit);
+                targetEl.addEventListener('keydown', ev => {
+                  if (targetEl.contentEditable !== 'plaintext-only' && ev.key === 'Enter') {
+                    ev.preventDefault();
+                    activateEdit();
+                  }
+                });
+              }
               let canceled = false;
-              paragraph.addEventListener('keydown', event => {
-                if (event.key === 'Escape') { canceled = true; paragraph.textContent = line.display; paragraph.blur(); }
-                if (event.key === 'Enter') { event.preventDefault(); paragraph.blur(); }
+              targetEl.addEventListener('keydown', event => {
+                if (targetEl.contentEditable !== 'plaintext-only') return;
+                if (event.key === 'Escape') { canceled = true; targetEl.textContent = block.display; targetEl.blur(); }
+                if (event.key === 'Enter') { event.preventDefault(); targetEl.blur(); }
                 event.stopPropagation();
               });
-              paragraph.addEventListener('blur', () => {
-                if (canceled || paragraph.textContent === line.display) return;
-                if (!canEditPreview() || sourceInput.value.slice(line.start, line.end) !== line.text) {
+              targetEl.addEventListener('blur', () => {
+                const editedText = targetEl.textContent || '';
+                if (block.kind !== 'paragraph') targetEl.removeAttribute('contenteditable');
+                if (canceled) { canceled = false; return; }
+                if (editedText === block.display) return;
+                if (!canEditPreview() || sourceInput.value.slice(block.start, block.end) !== block.text) {
                   notify('Preview changed while editing; draft was not modified.');
                   return;
                 }
-                try { editSource(replacePlainLine(sourceInput.value, line, paragraph.textContent || '')); }
-                catch (error) { errorNotice(error); }
+                try { editSource(replaceEditableBlock(sourceInput.value, block, editedText)); }
+                catch (error) { targetEl.textContent = block.display; errorNotice(error); }
               });
             });
           }

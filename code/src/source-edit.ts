@@ -692,11 +692,33 @@ export function propagateSlideIdChange(previous: string, current: string):
 }
 
 export interface EditableLine { start: number; end: number; text: string; display: string }
+export type EditableBlockKind = 'paragraph' | 'heading' | 'list-item';
+export interface EditableBlock extends EditableLine {
+  readonly kind: EditableBlockKind;
+  readonly prefix: string;
+}
 
-export function editableLines(source: string, slideId: string, body: string): EditableLine[] {
+function hasInlineMarkup(raw: string): boolean {
+  return /(^|[^\\])(?:\\\\)*[`*_![\]<>$~^]/.test(raw) ||
+    /\\(?![\\`*_{}\[\]()#+.!|>~:$^-])/.test(raw);
+}
+
+function unescapePlain(raw: string): string {
+  return raw.replace(/\\([\\`*_{}\[\]()#+.!|>~:$^-])/g, '$1');
+}
+
+function escapePlain(raw: string, hasBlockPrefix = false): string {
+  const inlineEscaped = raw.replace(/([\\`*_{}\[\]()!|>~:$^])/g, '\\$1');
+  if (hasBlockPrefix) return inlineEscaped;
+  return inlineEscaped
+    .replace(/^(\s*)([#+-])/, '$1\\$2')
+    .replace(/^(\s*\d+)\./, '$1\\.');
+}
+
+export function editableBlocks(source: string, slideId: string, body: string): EditableBlock[] {
   if (!/^[\w.-]+$/.test(slideId)) return [];
   const baseline: string[] = [];
-  const editable: EditableLine[] = [];
+  const blocks: EditableBlock[] = [];
   let active = false;
   let found = false;
   let container = false;
@@ -721,23 +743,67 @@ export function editableLines(source: string, slideId: string, body: string): Ed
     if (!inFence && trimmed.startsWith(':::')) { container = true; continue; }
     if (container) continue;
     baseline.push(line);
-    if (inFence || !trimmed || /^\s*(?:#|>|[-*+]|\d+\.|::|!|\|)/.test(line) ||
-        /(^|[^\\])(?:\\\\)*[`*_![\]<>$~]/.test(line) ||
-        /\\(?![\\`*_{}\[\]()#+.!|>~:$-])/.test(line)) continue;
-    editable.push({
+    if (inFence || !trimmed) continue;
+    const headingMatch = /^(\s*#{1,3}\s+)(.+)$/.exec(line);
+    if (headingMatch) {
+      const content = headingMatch[2];
+      if (!hasInlineMarkup(content)) {
+        blocks.push({
+          kind: 'heading',
+          prefix: headingMatch[1],
+          text: line,
+          start: match.index!,
+          end: match.index! + line.length,
+          display: unescapePlain(content),
+        });
+      }
+      continue;
+    }
+    const listMatch = /^(\s*(?:[-*+]|\d+\.)\s+)(.+)$/.exec(line);
+    if (listMatch) {
+      const content = listMatch[2];
+      if (!hasInlineMarkup(content)) {
+        blocks.push({
+          kind: 'list-item',
+          prefix: listMatch[1],
+          text: line,
+          start: match.index!,
+          end: match.index! + line.length,
+          display: unescapePlain(content),
+        });
+      }
+      continue;
+    }
+    if (/^\s*(?:#|>|[-*+]|\d+\.|::|!|\|)/.test(line) || hasInlineMarkup(line)) continue;
+    blocks.push({
+      kind: 'paragraph',
+      prefix: '',
       text: line,
       start: match.index!,
       end: match.index! + line.length,
-      display: line.replace(/\\([\\`*_{}\[\]()#+.!|>~:$-])/g, '$1'),
+      display: unescapePlain(line),
     });
   }
-  return found && baseline.join('\n').trim() === body.trim() ? editable : [];
+  return found && baseline.join('\n').trim() === body.trim() ? blocks : [];
+}
+
+export function editableLines(source: string, slideId: string, body: string): EditableLine[] {
+  return editableBlocks(source, slideId, body)
+    .filter(block => block.kind === 'paragraph')
+    .map(({ start, end, text, display }) => ({ start, end, text, display }));
+}
+
+export function replaceEditableBlock(source: string, block: EditableBlock, replacement: string): string {
+  if (source.slice(block.start, block.end) !== block.text || /[\r\n]/.test(replacement)) {
+    throw new Error('Preview edit is stale or contains a newline.');
+  }
+  if (block.kind !== 'paragraph' && !replacement.trim()) {
+    throw new Error('Heading or list item text cannot be empty.');
+  }
+  const escaped = escapePlain(replacement, block.prefix.length > 0);
+  return `${source.slice(0, block.start)}${block.prefix}${escaped}${source.slice(block.end)}`;
 }
 
 export function replacePlainLine(source: string, line: EditableLine, replacement: string): string {
-  if (source.slice(line.start, line.end) !== line.text || /[\r\n]/.test(replacement)) {
-    throw new Error('Preview edit is stale or contains a newline.');
-  }
-  const escaped = replacement.replace(/([\\`*_{}\[\]()#+.!|>~:$-])/g, '\\$1');
-  return source.slice(0, line.start) + escaped + source.slice(line.end);
+  return replaceEditableBlock(source, { ...line, kind: 'paragraph', prefix: '' }, replacement);
 }
