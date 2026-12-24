@@ -145,7 +145,13 @@ import '../styles.css';
           </div>
         </section>
         <aside id="presenter-side" class="presenter-side">
-          <div class="progress"><strong id="slide-progress"></strong><span id="reveal-progress"></span><time id="timer">00:00</time></div>
+          <div class="progress"><strong id="slide-progress"></strong><span id="reveal-progress"></span><time id="timer" data-pace="none">00:00</time><time id="wall-clock" class="wall-clock" hidden></time></div>
+          <div class="timer-controls" role="group" aria-label="Timer controls">
+            <button type="button" id="timer-pause" aria-pressed="false">Pause</button>
+            <button type="button" id="timer-reset">Reset</button>
+            <label class="timer-target-label">Target <select id="timer-target" aria-label="Target duration"><option value="0">Off</option><option value="5">5m</option><option value="10">10m</option><option value="15">15m</option><option value="20">20m</option><option value="30">30m</option><option value="45">45m</option><option value="60">60m</option></select></label>
+            <button type="button" id="timer-clock" aria-pressed="false">Clock</button>
+          </div>
           <div class="navigation" role="group" aria-label="Previous and next slide">
             <button type="button" id="previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>Previous</button>
             <button type="button" id="next" class="primary">Next<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>

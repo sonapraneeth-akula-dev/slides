@@ -1205,7 +1205,17 @@ a { color: #1752ad; }
 .presenter-side { min-width: 0; padding: 20px; background: #fff; color: #1b2534; overflow-wrap: anywhere; }
 .presenter-side h2 { font-size: 16px; margin: 24px 0 8px; }
 .progress { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.progress time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.progress time { font-variant-numeric: tabular-nums; }
+#timer { margin-left: auto; padding: 1px 6px; font-weight: 600; }
+#timer[data-pace="on-track"] { color: #0f5132; background: #d1fae5; }
+#timer[data-pace="warning"] { color: #7c2d12; background: #ffedd5; }
+#timer[data-pace="over"] { color: #881337; background: #ffe4e6; }
+.wall-clock { padding: 1px 6px; color: #4a5a70; background: #edf2f8; font-size: 13px; }
+.timer-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 12px; }
+.timer-controls button { min-height: 28px; padding: 2px 8px; font-size: 12px; }
+.timer-controls [aria-pressed="true"] { border-color: #82a9fc; background: #e4edff; color: #173e87; }
+.timer-target-label { display: inline-flex; align-items: center; gap: 4px; color: #4a5a70; }
+.presenter-side .timer-controls select { display: inline-block; width: auto; margin-top: 0; min-height: 28px; padding-block: 2px; padding-left: 8px; font-size: 12px; }
 .navigation, .tree-nav { width: 100%; gap: 0; border: 1px solid #bbc7d6; border-radius: 0; overflow: hidden; background: #fff; }
 .navigation { margin: 16px 0; }
 .navigation button, .tree-nav button { flex: 1; min-width: 0; border: 0; border-right: 1px solid #bbc7d6; border-radius: 0; white-space: nowrap; }

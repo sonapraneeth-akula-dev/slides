@@ -4,6 +4,7 @@ import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
 import { metadataPositions, metadataValues, type MetadataKey } from './slide-options';
 import { validFontFamily } from './font-family';
+import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
 import { consumeEventStream } from './sse';
 import { renderViewers, type Viewer } from './viewers';
 
@@ -49,7 +50,8 @@ let shareViewers: Viewer[] = [];
 let tool: 'pen' | 'highlighter' | 'laser' | null = null;
 let drawing: { points: Array<{ x: number; y: number }>; pointer: number } | null = null;
 let eventPending = false;
-let sessionStart = 0;
+let timerState: PresenterTimerState = createTimerState(0);
+let pollTicks = 0;
 let presenterStreamAbort: AbortController | null = null;
 let lastPointerSent = 0;
 let lastUpNextKey = '';
@@ -983,6 +985,7 @@ function drawPresenter(): void {
   const index = slides.findIndex(item => item.id === snapshot.slideId);
   text('slide-progress', `Slide ${index + 1} / ${slides.length}`);
   text('reveal-progress', slide?.reveals.length ? `Reveal ${snapshot.step} / ${slide.reveals.length}` : 'No reveals');
+  drawTimer();
   $('previous').toggleAttribute('disabled', index <= 0 && snapshot.step === 0);
   $('next').toggleAttribute('disabled', index >= slides.length - 1 && snapshot.step >= (slide?.reveals.length || 0));
   const nextSlide = snapshot.step < (slide?.reveals.length || 0) ? slide : slides[index + 1];
@@ -1146,7 +1149,7 @@ async function startPresentation(): Promise<void> {
     session = await request<SessionResponse>('/api/sessions', 'POST', { deckId, revision });
     sharing = false;
     shareViewers = [];
-    sessionStart = Date.now();
+    timerState = createTimerState(Date.now(), Number($<HTMLSelectElement>('timer-target').value) || 0, timerState.showClock);
     text('page-title', session.snapshot.stage.title);
     show('presentation');
     drawPresenter();
@@ -1559,12 +1562,34 @@ function wire(): void {
   window.addEventListener('beforeunload', event => {
     if (isDirty() || session) { event.preventDefault(); event.returnValue = ''; }
   });
+  $('timer-pause').addEventListener('click', () => { timerState = toggleTimerPause(timerState, Date.now()); drawTimer(); });
+  $('timer-reset').addEventListener('click', () => { timerState = resetTimer(timerState, Date.now()); drawTimer(); });
+  $<HTMLSelectElement>('timer-target').addEventListener('change', event => {
+    timerState = setTimerTarget(timerState, Number((event.currentTarget as HTMLSelectElement).value));
+    drawTimer();
+  });
+  $('timer-clock').addEventListener('click', () => { timerState = toggleTimerClock(timerState); drawTimer(); });
   setInterval(() => {
     if (page !== 'presentation' || !session) return;
-    const seconds = Math.floor((Date.now() - sessionStart) / 1000);
-    text('timer', `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`);
-    if (sharing && seconds % 3 === 0) void refreshViewers();
+    drawTimer();
+    pollTicks = (pollTicks + 1) % 3;
+    if (sharing && pollTicks === 0) void refreshViewers();
   }, 1000);
+}
+
+function drawTimer(now = Date.now()): void {
+  const secs = elapsedSeconds(timerState, now);
+  const timerEl = $('timer');
+  timerEl.textContent = formatElapsed(secs);
+  timerEl.dataset.pace = timerPace(secs, timerState.targetMinutes);
+  const pauseBtn = $<HTMLButtonElement>('timer-pause');
+  pauseBtn.textContent = timerState.paused ? 'Resume' : 'Pause';
+  pauseBtn.setAttribute('aria-pressed', String(timerState.paused));
+  const clockBtn = $<HTMLButtonElement>('timer-clock');
+  clockBtn.setAttribute('aria-pressed', String(timerState.showClock));
+  const wallEl = $('wall-clock');
+  wallEl.hidden = !timerState.showClock;
+  if (timerState.showClock) wallEl.textContent = formatWallClock(new Date(now));
 }
 
 async function init(): Promise<void> {
