@@ -5,7 +5,7 @@ function content(items: SlideItem[], step: number, slot = ''): string {
   return items.filter(item => item.step === step && item.slot === slot).map(item => item.text).join('\n').trim();
 }
 
-function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 'items' | 'reveals' | 'metadata'> & { section?: string; title?: string; hideTitle?: boolean; hidden?: boolean; theme?: string; background?: string; backgroundImage?: string; backgroundScrim?: number; transition?: string; eyebrow?: string; subtitle?: string; accentBar?: string }): Slide {
+function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 'items' | 'reveals' | 'metadata'> & { section?: string; title?: string; hideTitle?: boolean; hidden?: boolean; theme?: string; background?: string; backgroundImage?: string; backgroundScrim?: number; transition?: string; lineHeight?: number; paragraphGap?: number; letterSpacing?: number; eyebrow?: string; subtitle?: string; accentBar?: string }): Slide {
   const slots: Record<string, string> = {};
   for (const item of source.items) if (item.slot) slots[item.slot] = content(source.items, 0, item.slot);
   return {
@@ -19,6 +19,9 @@ function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 
     ...(source.backgroundImage ? { backgroundImage: source.backgroundImage } : {}),
     ...(source.backgroundScrim !== undefined ? { backgroundScrim: source.backgroundScrim } : {}),
     ...(source.transition ? { transition: source.transition } : {}),
+    ...(source.lineHeight !== undefined ? { lineHeight: source.lineHeight } : {}),
+    ...(source.paragraphGap !== undefined ? { paragraphGap: source.paragraphGap } : {}),
+    ...(source.letterSpacing !== undefined ? { letterSpacing: source.letterSpacing } : {}),
     ...(source.eyebrow ? { eyebrow: source.eyebrow } : {}),
     ...(source.subtitle ? { subtitle: source.subtitle } : {}),
     ...(source.accentBar ? { accentBar: source.accentBar } : {}),
@@ -77,6 +80,9 @@ export interface PublicState {
       backgroundImage?: string;
       backgroundScrim?: number;
       transition?: string;
+      lineHeight?: number;
+      paragraphGap?: number;
+      letterSpacing?: number;
       eyebrow?: string;
       subtitle?: string;
       accentBar?: string;

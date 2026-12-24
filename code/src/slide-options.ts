@@ -94,3 +94,22 @@ export interface DocumentMeta {
   readonly description?: string;
   readonly tags?: readonly string[];
 }
+
+export const typographySpacingSpecs = {
+  lineHeight: { min: 1, max: 2.4 },
+  paragraphGap: { min: 0, max: 3 },
+  letterSpacing: { min: -0.1, max: 0.3 },
+} as const;
+
+export type TypographySpacingKey = keyof typeof typographySpacingSpecs;
+
+export function parseTypographySpacing(key: TypographySpacingKey, raw: unknown): number | null {
+  const num = typeof raw === 'number'
+    ? raw
+    : typeof raw === 'string' && raw.trim() !== ''
+      ? Number(raw)
+      : Number.NaN;
+  const spec = typographySpacingSpecs[key];
+  if (!Number.isFinite(num) || num < spec.min || num > spec.max) return null;
+  return num;
+}

@@ -268,7 +268,14 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
   background: var(--slide-surface);
   color: var(--slide-text);
   font-family: var(--bodyFont, var(--font-sans));
-  line-height: 1.42;
+  line-height: var(--slide-line-height, 1.42);
+  letter-spacing: var(--slide-letter-spacing, normal);
+}
+.stage[data-has-paragraph-gap="true"] .slide-markdown > :is(p, ul, ol, blockquote) {
+  margin-block: 0 var(--slide-paragraph-gap);
+}
+.stage[data-has-paragraph-gap="true"] .slide-markdown > :is(p, ul, ol, blockquote):last-child {
+  margin-bottom: 0;
 }
 .stage[data-background="gradient"] {
   background: linear-gradient(145deg, var(--slide-surface) 0%, color-mix(in srgb, var(--slide-accent) 13%, var(--slide-surface)) 100%);

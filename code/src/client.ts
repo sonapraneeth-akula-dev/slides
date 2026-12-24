@@ -1,9 +1,9 @@
-import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setSlideTransition, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideSpacing, setSlideTheme, setSlideTransition, setTheme, themeNames, type DocumentMetaField } from './source-edit';
 import { builtInTemplates, type DeckTemplateOption } from './templates';
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
-import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, transitionPresets, type MetadataKey } from './slide-options';
+import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, transitionPresets, typographySpacingSpecs, type MetadataKey, type TypographySpacingKey } from './slide-options';
 import { preferredScrollBehavior } from './a11y';
 import { validFontFamily } from './font-family';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
@@ -802,6 +802,32 @@ async function updatePreview(): Promise<void> {
       });
       slideTransitionLabel.append(slideTransitionSelect);
       fields.append(slideTransitionLabel);
+      for (const [spacingKey, spacingTitle, spacingPlaceholder] of [
+        ['lineHeight', 'Line height', '1.42'],
+        ['paragraphGap', 'Paragraph gap (em)', '0.6'],
+        ['letterSpacing', 'Letter spacing (em)', '0'],
+      ] as ReadonlyArray<[TypographySpacingKey, string, string]>) {
+        const spec = typographySpacingSpecs[spacingKey];
+        const spacingLabel = document.createElement('label');
+        spacingLabel.textContent = spacingTitle;
+        const spacingInput = document.createElement('input');
+        spacingInput.type = 'number';
+        spacingInput.step = spacingKey === 'letterSpacing' ? '0.01' : '0.05';
+        spacingInput.min = String(spec.min);
+        spacingInput.max = String(spec.max);
+        spacingInput.placeholder = `Inherit (${spacingPlaceholder})`;
+        spacingInput.value = slide[spacingKey] !== undefined ? String(slide[spacingKey]) : '';
+        spacingInput.disabled = !canEditPreview();
+        spacingInput.setAttribute('aria-label', `${spacingTitle} override for slide ${slide.index + 1}`);
+        spacingInput.addEventListener('change', () => {
+          try {
+            const raw = spacingInput.value.trim();
+            editSource(setSlideSpacing(sourceInput.value, slide.id, spacingKey, raw ? Number(raw) : undefined));
+          } catch (error) { errorNotice(error); }
+        });
+        spacingLabel.append(spacingInput);
+        fields.append(spacingLabel);
+      }
       for (const position of metadataPositions) {
         const field = `metadata${position}` as MetadataKey;
         const fieldLabel = document.createElement('label');
@@ -1063,7 +1089,7 @@ const masterSections = ['Theme', 'Heading', 'Body', 'Code', 'Placements', 'Margi
 let selectedMasterSample = 4;
 type MasterField = {
   section: typeof masterSections[number]; name: string; label: string;
-  type: 'color' | 'text' | 'font' | 'number' | 'select'; fallback?: string; min?: number; max?: number;
+  type: 'color' | 'text' | 'font' | 'number' | 'decimal' | 'select'; fallback?: string; min?: number; max?: number; step?: string; placeholder?: string;
 };
 type LocalFontWindow = Window & { queryLocalFonts?: () => Promise<Array<{ family: string }>> };
 let installedFontFamilies: string[] | null = null;
@@ -1093,6 +1119,9 @@ const masterFields: MasterField[] = [
   { section: 'Body', name: 'bodyFont', label: 'Body font', type: 'font' },
   { section: 'Body', name: 'bodyFontFile', label: 'Embedded body asset', type: 'text' },
   { section: 'Body', name: 'bodySize', label: 'Body size', type: 'number', min: 12, max: 120, fallback: '32' },
+  { section: 'Body', name: 'lineHeight', label: 'Line height', type: 'decimal', min: 1, max: 2.4, step: '0.05', placeholder: '1.42' },
+  { section: 'Body', name: 'paragraphGap', label: 'Paragraph gap (em)', type: 'decimal', min: 0, max: 3, step: '0.05', placeholder: 'Default' },
+  { section: 'Body', name: 'letterSpacing', label: 'Letter spacing (em)', type: 'decimal', min: -0.1, max: 0.3, step: '0.01', placeholder: '0' },
   { section: 'Code', name: 'codeFont', label: 'Code font', type: 'font' },
   { section: 'Code', name: 'codeFontFile', label: 'Embedded code asset', type: 'text' },
   { section: 'Code', name: 'codeSize', label: 'Code size', type: 'number', min: 12, max: 120, fallback: '32' },
@@ -1162,10 +1191,31 @@ function openSettings(): void {
         for (const [name, caption] of options) input.add(new Option(optionLabel(caption), name));
       }
     }
-    if (input instanceof HTMLInputElement) input.type = field.type;
+    if (input instanceof HTMLInputElement) {
+      input.type = field.type === 'decimal' ? 'number' : field.type;
+      if (field.type === 'decimal') {
+        if (field.min !== undefined) input.min = String(field.min);
+        if (field.max !== undefined) input.max = String(field.max);
+        if (field.step) input.step = field.step;
+        if (field.placeholder) input.placeholder = field.placeholder;
+      }
+    }
     input.value = current;
     input.addEventListener('change', () => {
       try {
+        if (field.type === 'decimal') {
+          const trimmed = input.value.trim();
+          if (!trimmed) {
+            editSource(setMaster(sourceInput.value, field.name, undefined));
+            return;
+          }
+          const num = Number(trimmed);
+          if (!Number.isFinite(num) || num < field.min! || num > field.max!) {
+            throw new Error(`${field.label} must be between ${field.min} and ${field.max}.`);
+          }
+          editSource(setMaster(sourceInput.value, field.name, num));
+          return;
+        }
         const value = field.type === 'number' ? Number(input.value) : input.value;
         if (field.type === 'number' && (!input.value.trim() || !Number.isFinite(value as number) ||
           Number(value) < field.min! || Number(value) > field.max!)) {

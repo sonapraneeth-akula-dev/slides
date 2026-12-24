@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, themeNames, transitionPresets, type AspectRatio, type BackgroundStyle, type MetadataKey, type TransitionPreset } from './slide-options';
+import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type MetadataKey, type TransitionPreset, type TypographySpacingKey } from './slide-options';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 
 export type MasterValue = string | number | boolean;
@@ -152,8 +152,15 @@ export function clearTheme(source: string): string {
 }
 
 export function setMaster(source: string, field: string, value?: MasterValue): string {
-  if (!/^(surface|text|accent|muted|aspectRatio|transition|headingFont|headingFontFile|headingPlacement|bodyFont|bodyFontFile|codeFont|codeFontFile|headingSize|bodySize|codeSize|background|backgroundImage|backgroundScrim|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
+  if (!/^(surface|text|accent|muted|aspectRatio|transition|lineHeight|paragraphGap|letterSpacing|headingFont|headingFontFile|headingPlacement|bodyFont|bodyFontFile|codeFont|codeFontFile|headingSize|bodySize|codeSize|background|backgroundImage|backgroundScrim|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
     throw new Error(`Unknown master field: ${field}`);
+  }
+  if (Object.hasOwn(typographySpacingSpecs, field) && value !== undefined) {
+    const key = field as TypographySpacingKey;
+    if (typeof value !== 'number' || parseTypographySpacing(key, value) === null) {
+      const spec = typographySpacingSpecs[key];
+      throw new Error(`${field} must be between ${spec.min} and ${spec.max}.`);
+    }
   }
   if ((field === 'headingFontFile' || field === 'bodyFontFile' || field === 'codeFontFile') && value !== undefined) {
     if (typeof value !== 'string' || !parseFontAssetReference(value)) {
@@ -307,6 +314,21 @@ export function setSlideTransition(source: string, slideId: string, transition?:
     throw new Error(`Unknown slide transition: ${transition}`);
   }
   return changeSlideAttribute(source, slideId, 'transition', transition);
+}
+
+export function setSlideSpacing(source: string, slideId: string, field: TypographySpacingKey, value?: number): string {
+  if (!Object.hasOwn(typographySpacingSpecs, field)) {
+    throw new Error(`Unknown typography spacing field: ${field}`);
+  }
+  if (value !== undefined) {
+    const parsed = parseTypographySpacing(field, value);
+    if (parsed === null) {
+      const spec = typographySpacingSpecs[field];
+      throw new Error(`Slide ${field} must be between ${spec.min} and ${spec.max}.`);
+    }
+    return changeSlideAttribute(source, slideId, field, String(parsed));
+  }
+  return changeSlideAttribute(source, slideId, field, undefined);
 }
 
 export function setSlideMetadata(source: string, slideId: string, key: MetadataKey, value?: string): string {
@@ -609,7 +631,7 @@ function sourceSlides(source: string): SlideIds[] | null {
       offset += spaces;
       const attribute = /^([a-zA-Z][\w-]*)="([^"]*)"(?:\s+|$)/.exec(rest);
       if (!attribute || attributes.has(attribute[1]) ||
-          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'transition', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
+          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'transition', 'lineHeight', 'paragraphGap', 'letterSpacing', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
           !metadataPositions.some(position => attribute[1] === `metadata${position}`)) return null;
       const start = offset + attribute[1].length + 2;
       attributes.set(attribute[1], { value: attribute[2], start, end: start + attribute[2].length });

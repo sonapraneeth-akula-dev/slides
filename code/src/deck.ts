@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, themeNames, transitionPresets, type AspectRatio, type BackgroundStyle, type DocumentMeta, type TransitionPreset } from './slide-options';
+import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type DocumentMeta, type TransitionPreset, type TypographySpacingKey } from './slide-options';
 import { validFontFamily } from './font-family';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 
@@ -12,6 +12,7 @@ export interface Slide {
   layout: Layout; section?: string; hideTitle?: boolean; hidden?: boolean; theme?: string;
   background?: BackgroundStyle; backgroundImage?: string; backgroundScrim?: number;
   transition?: TransitionPreset;
+  lineHeight?: number; paragraphGap?: number; letterSpacing?: number;
   eyebrow?: string; subtitle?: string; accentBar?: string;
   metadata: Record<string, string>; items: SlideItem[]; notes: string[]; reveals: number;
 }
@@ -133,6 +134,10 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       fail(2, `${key} must be a relative assets/<path>.woff2, .woff, or .ttf font file`);
     }
     else if (sizes.has(key) && (typeof value !== 'number' || value < 12 || value > 120)) fail(2, `${key} must be between 12 and 120`);
+    else if (Object.hasOwn(typographySpacingSpecs, key) && (typeof value !== 'number' || parseTypographySpacing(key as TypographySpacingKey, value) === null)) {
+      const spec = typographySpacingSpecs[key as TypographySpacingKey];
+      fail(2, `${key} must be between ${spec.min} and ${spec.max}`);
+    }
     else if (insets.has(key) && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 20)) fail(2, `${key} must be between 0 and 20 percent`);
     else if (key === 'headingPlacement' && !['left', 'center', 'right'].includes(String(value))) fail(2, 'Unknown heading placement');
     else if (key === 'aspectRatio' && (typeof value !== 'string' || !aspectRatios.includes(value as AspectRatio))) fail(2, 'Unknown aspectRatio');
@@ -148,7 +153,7 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
     }
     else if (key === 'backdrop' && !['off', 'drift'].includes(String(value))) fail(2, 'Unknown backdrop');
     else if (['logo', 'footer'].includes(key) && typeof value !== 'string') fail(2, `${key} must be text`);
-    else if (!['logo', 'footer', 'footerNumber', 'background', 'backgroundImage', 'backgroundScrim', 'backdrop', 'headingPlacement', 'aspectRatio', 'transition'].includes(key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !fontFiles.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
+    else if (!['logo', 'footer', 'footerNumber', 'background', 'backgroundImage', 'backgroundScrim', 'backdrop', 'headingPlacement', 'aspectRatio', 'transition'].includes(key) && !Object.hasOwn(typographySpacingSpecs, key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !fontFiles.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
   }
   const effectiveMaster = { ...master };
   delete effectiveMaster.metadata;
@@ -181,8 +186,8 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       const match = /^::slide\{(.*)\}$/.exec(trimmed);
       const attrs = match && attributes(match[1]);
       if (!attrs || !attrs.id || !slideId.test(attrs.id) ||
-          Object.keys(attrs).some(k => !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'transition', 'eyebrow', 'subtitle', 'accentBar'].includes(k) && !metadataKeys.has(k))) {
-        fail(line, 'Invalid slide directive (expected id, optional parent, layout, section, title, hideTitle, hidden, theme, background, backgroundImage, backgroundScrim, transition, eyebrow, subtitle, accentBar and metadata positions)');
+          Object.keys(attrs).some(k => !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'transition', 'lineHeight', 'paragraphGap', 'letterSpacing', 'eyebrow', 'subtitle', 'accentBar'].includes(k) && !metadataKeys.has(k))) {
+        fail(line, 'Invalid slide directive (expected id, optional parent, layout, section, title, hideTitle, hidden, theme, background, backgroundImage, backgroundScrim, transition, lineHeight, paragraphGap, letterSpacing, eyebrow, subtitle, accentBar and metadata positions)');
         current = undefined;
         container = undefined;
         continue;
@@ -207,6 +212,18 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       }
       if (attrs.transition !== undefined && !transitionPresets.includes(attrs.transition as TransitionPreset)) {
         fail(line, `Unknown slide transition: ${attrs.transition}`);
+      }
+      const parsedSpacing: Partial<Record<TypographySpacingKey, number>> = {};
+      for (const spacingKey of ['lineHeight', 'paragraphGap', 'letterSpacing'] as const) {
+        if (attrs[spacingKey] !== undefined) {
+          const val = parseTypographySpacing(spacingKey, attrs[spacingKey]);
+          if (val === null) {
+            const spec = typographySpacingSpecs[spacingKey];
+            fail(line, `Slide ${spacingKey} must be between ${spec.min} and ${spec.max}`);
+          } else {
+            parsedSpacing[spacingKey] = val;
+          }
+        }
       }
       if (attrs.backgroundImage !== undefined && attrs.backgroundImage !== 'none' &&
           attrs.backgroundImage !== sampleImageReference && !parseAssetReference(attrs.backgroundImage)) {
@@ -248,6 +265,9 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
         ...(attrs.backgroundImage ? { backgroundImage: attrs.backgroundImage } : {}),
         ...(parsedSlideScrim !== undefined ? { backgroundScrim: parsedSlideScrim } : {}),
         ...(attrs.transition ? { transition: attrs.transition as TransitionPreset } : {}),
+        ...(parsedSpacing.lineHeight !== undefined ? { lineHeight: parsedSpacing.lineHeight } : {}),
+        ...(parsedSpacing.paragraphGap !== undefined ? { paragraphGap: parsedSpacing.paragraphGap } : {}),
+        ...(parsedSpacing.letterSpacing !== undefined ? { letterSpacing: parsedSpacing.letterSpacing } : {}),
         ...(attrs.eyebrow?.trim() ? { eyebrow: attrs.eyebrow.trim() } : {}),
         ...(attrs.subtitle?.trim() ? { subtitle: attrs.subtitle.trim() } : {}),
         ...(attrs.accentBar ? { accentBar: attrs.accentBar } : {}),
@@ -382,6 +402,9 @@ export function audienceProjection(deck: Deck, slideId: string, step: number) {
       ...(slide.backgroundImage ? { backgroundImage: slide.backgroundImage } : {}),
       ...(slide.backgroundScrim !== undefined ? { backgroundScrim: slide.backgroundScrim } : {}),
       ...(slide.transition ? { transition: slide.transition } : {}),
+      ...(slide.lineHeight !== undefined ? { lineHeight: slide.lineHeight } : {}),
+      ...(slide.paragraphGap !== undefined ? { paragraphGap: slide.paragraphGap } : {}),
+      ...(slide.letterSpacing !== undefined ? { letterSpacing: slide.letterSpacing } : {}),
       ...(slide.eyebrow ? { eyebrow: slide.eyebrow } : {}),
       ...(slide.subtitle ? { subtitle: slide.subtitle } : {}),
       ...(slide.accentBar ? { accentBar: slide.accentBar } : {}),

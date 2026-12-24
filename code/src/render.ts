@@ -10,7 +10,7 @@ import { parseChart, safeMermaid, type ChartData } from './fence-validation';
 import { matchSupOrSub } from './inline-format';
 import { parseSlideLink } from './slide-link';
 import { parseCellSpanDirective, parseTableFence, renderTableFenceHtml } from './table-fence';
-import { backgroundStyles, isDarkTheme, metadataPositions, resolveAspectRatio, resolveTransition, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
+import { backgroundStyles, isDarkTheme, metadataPositions, parseTypographySpacing, resolveAspectRatio, resolveTransition, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
 import { buildMasterFontFaceCss, defaultMonoFontStack, defaultSansFontStack, effectiveRoleFontFamily, fontRoles } from './font-family';
 
 export { parseChart, safeMermaid, type ChartData, type DocumentMeta };
@@ -28,6 +28,9 @@ export interface Slide {
   backgroundImage?: string;
   backgroundScrim?: number;
   transition?: string;
+  lineHeight?: number;
+  paragraphGap?: number;
+  letterSpacing?: number;
   eyebrow?: string;
   subtitle?: string;
   accentBar?: string;
@@ -1193,6 +1196,20 @@ function setAppearance(host: HTMLElement, stage: Stage, slide?: Slide): void {
   host.style.setProperty('--codeSize-scale', String(size('codeSize', 32) / bodyScale));
   host.style.setProperty('--heading-align', ['left', 'center', 'right'].includes(String(stage.master?.headingPlacement))
     ? String(stage.master.headingPlacement) : 'left');
+  const lineHeight = parseTypographySpacing('lineHeight', slide?.lineHeight ?? stage.master?.lineHeight);
+  if (lineHeight !== null) host.style.setProperty('--slide-line-height', String(lineHeight));
+  else host.style.removeProperty('--slide-line-height');
+  const letterSpacing = parseTypographySpacing('letterSpacing', slide?.letterSpacing ?? stage.master?.letterSpacing);
+  if (letterSpacing !== null) host.style.setProperty('--slide-letter-spacing', `${letterSpacing}em`);
+  else host.style.removeProperty('--slide-letter-spacing');
+  const paragraphGap = parseTypographySpacing('paragraphGap', slide?.paragraphGap ?? stage.master?.paragraphGap);
+  if (paragraphGap !== null) {
+    host.dataset.hasParagraphGap = 'true';
+    host.style.setProperty('--slide-paragraph-gap', `${paragraphGap}em`);
+  } else {
+    delete host.dataset.hasParagraphGap;
+    host.style.removeProperty('--slide-paragraph-gap');
+  }
   for (const direction of ['Top', 'Right', 'Bottom', 'Left']) {
     for (const kind of ['margin', 'padding'] as const) {
       const value = stage.master?.[`${kind}${direction}`];
