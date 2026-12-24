@@ -9,6 +9,7 @@ import { playableDeck, referencedAssets } from './deck';
 import { buildEncryptedExportHtml, encryptHtmlPayload, normalizeExportPassphrase } from './encrypted-export';
 import type { ExportDocumentData, ExportFrame } from './export-player';
 import { buildMasterFontFaceCss } from './font-family';
+import { encodeAnimatedGif, resolveExportFrameDelayMs, type GifFrameInput } from './gif-encoder';
 import { buildHandoutCss, resolvePdfLayout, type PdfLayout } from './handouts';
 import { LibraryError, openDeck } from './library';
 import { renderDeck } from './presentation-model';
@@ -20,7 +21,7 @@ import { resolveAspectRatio, type AspectRatioSpec } from './slide-options';
 import type { Talk } from './session';
 import { createStoreZip, type ZipEntry } from './zip';
 
-export type ExportFormat = 'html' | 'pdf' | 'png' | 'jpg' | 'svg';
+export type ExportFormat = 'html' | 'pdf' | 'png' | 'jpg' | 'svg' | 'webm' | 'gif';
 export type RevealExportMode = 'final' | 'steps';
 
 export interface ExportOptions {
@@ -30,6 +31,7 @@ export interface ExportOptions {
   slideId?: string;
   pdfLayout?: PdfLayout;
   passphrase?: string;
+  frameDelayMs?: number;
 }
 
 function buildExportLayoutCss(spec: AspectRatioSpec): string {
@@ -454,6 +456,7 @@ async function renderArtifact(
   annotated: boolean,
   singleSlideId?: string,
   passphrase?: string,
+  frameDelayMs?: number,
 ): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; filename: string }> {
   let validPassphrase: string | undefined;
   try {
@@ -464,6 +467,7 @@ async function renderArtifact(
   const ratioSpec = resolveAspectRatio(data.stage.master?.aspectRatio);
   const pdfSpec = format === 'pdf' ? resolvePdfLayout(data.pdfLayout, ratioSpec) : resolvePdfLayout('slides', ratioSpec);
   const isImageFormat = format === 'png' || format === 'jpg' || format === 'svg';
+  const isAnimatedFormat = format === 'webm' || format === 'gif';
   const [baseExportCss, playerJs, browserInfo] = await Promise.all([
     loadExportCss(ratioSpec),
     loadExportPlayerJs(),
@@ -479,7 +483,7 @@ async function renderArtifact(
     format === 'pdf' ? pdfSpec.filenameSuffix : validPassphrase ? '-encrypted' : '',
   );
   if (!browserInfo) {
-    if (format === 'pdf' || isImageFormat || validPassphrase) {
+    if (format === 'pdf' || isImageFormat || isAnimatedFormat || validPassphrase) {
       throw new LibraryError(503, `Chromium browser not found; install Microsoft Edge, Google Chrome, or Playwright Chromium to export ${format.toUpperCase()}`);
     }
     const fallbackHtml = bootstrapRenderHtml(data.stage.title, css, playerJs, data, true);
@@ -493,8 +497,8 @@ async function renderArtifact(
       const fallbackHtml = bootstrapRenderHtml(data.stage.title, css, playerJs, data, true);
       return { bytes: new Uint8Array(Buffer.from(fallbackHtml, 'utf8')), mime: 'text/html; charset=utf-8', filename };
     }
-    if (isImageFormat) {
-      throw new LibraryError(503, `Playwright runtime required to export ${format.toUpperCase()} slide images`);
+    if (isImageFormat || isAnimatedFormat) {
+      throw new LibraryError(503, `Playwright runtime required to export ${format.toUpperCase()}`);
     }
     const pdfBytes = await printPdfViaBrowserCli(browserInfo.executablePath, bootstrapRenderHtml(data.stage.title, css, playerJs, data, false));
     return { bytes: pdfBytes, mime: 'application/pdf', filename };
@@ -506,7 +510,7 @@ async function renderArtifact(
     const context = await browser.newContext({ viewport: { width: viewportW, height: viewportH }, reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.route('**/*', route => route.abort());
-    await page.setContent(bootstrapRenderHtml(data.stage.title, css, playerJs, data, false, isImageFormat), { waitUntil: 'domcontentloaded' });
+    await page.setContent(bootstrapRenderHtml(data.stage.title, css, playerJs, data, false, isImageFormat || isAnimatedFormat), { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(
       () => document.documentElement.dataset.exportReady === 'true' || Boolean(document.documentElement.dataset.exportError),
       undefined,
@@ -544,6 +548,79 @@ async function renderArtifact(
         new Uint8Array(Buffer.from(buildSlideSvgDocument(outerHtml, fullCss, ratioSpec.widthPx, ratioSpec.heightPx), 'utf8')),
       );
       return packageSlideImages(data.stage.title, 'svg', annotated, data.frames, svgBuffers, singleSlideId);
+    }
+    const masterDur = typeof data.stage.master?.duration === 'number' ? data.stage.master.duration : undefined;
+    if (format === 'gif') {
+      const framesLoc = page.locator('.export-slide .export-frame');
+      const count = await framesLoc.count();
+      const targetW = Math.min(ratioSpec.widthPx, 640);
+      const targetH = Math.max(1, Math.round(ratioSpec.heightPx * (targetW / ratioSpec.widthPx)));
+      const gifFrames: GifFrameInput[] = [];
+      for (let i = 0; i < count; i++) {
+        const pngBuf = await framesLoc.nth(i).screenshot({ type: 'png' });
+        const pngB64 = Buffer.from(pngBuf).toString('base64');
+        const rgbaB64 = await page.evaluate(
+          async ({ b64, w, h }) => {
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length);
+            for (let k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
+            const bmp = await createImageBitmap(new Blob([arr], { type: 'image/png' }));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx2d = canvas.getContext('2d')!;
+            ctx2d.drawImage(bmp, 0, 0, w, h);
+            bmp.close();
+            const imgData = ctx2d.getImageData(0, 0, w, h).data;
+            let raw = '';
+            const chunk = 0x8000;
+            for (let off = 0; off < imgData.length; off += chunk) {
+              raw += String.fromCharCode(...imgData.subarray(off, off + chunk));
+            }
+            return btoa(raw);
+          },
+          { b64: pngB64, w: targetW, h: targetH },
+        );
+        const rgba = new Uint8Array(Buffer.from(rgbaB64, 'base64'));
+        const delayMs = resolveExportFrameDelayMs(data.frames[i]?.slide.duration, masterDur, frameDelayMs ?? 1500);
+        gifFrames.push({ width: targetW, height: targetH, rgba, delayMs });
+      }
+      const gifBytes = encodeAnimatedGif(gifFrames, data.stage.master?.loop !== false);
+      return { bytes: gifBytes, mime: 'image/gif', filename };
+    }
+    if (format === 'webm') {
+      const staticInnerHtml = await page.locator('#export-deck').innerHTML();
+      const embeddedFontsCss = buildMasterFontFaceCss(data.stage.master, rel => data.stage.assetMap?.[rel] ?? null);
+      const fullCss = embeddedFontsCss ? `${embeddedFontsCss}\n${css}` : css;
+      const recW = Math.min(ratioSpec.widthPx, 1280);
+      const recH = Math.max(1, Math.round(ratioSpec.heightPx * (recW / ratioSpec.widthPx)));
+      const videoTmpDir = await mkdtemp(join(tmpdir(), 'slides-webm-export-'));
+      try {
+        const recContext = await browser.newContext({
+          viewport: { width: ratioSpec.widthPx, height: ratioSpec.heightPx },
+          recordVideo: { dir: videoTmpDir, size: { width: recW, height: recH } },
+        });
+        const recPage = await recContext.newPage();
+        await recPage.route('**/*', route => route.abort());
+        const showHtml = `<!doctype html><html><head><meta charset="UTF-8" /><style>${fullCss.replace(/<\/style/gi, '<\\/style')}\nbody.export-body[data-mode="single"] .export-deck{padding:0;min-height:0}</style></head><body class="export-body" data-image-capture="true" data-mode="single"><main id="export-deck" class="export-deck">${staticInnerHtml}</main></body></html>`;
+        await recPage.setContent(showHtml, { waitUntil: 'domcontentloaded' });
+        for (let i = 0; i < data.frames.length; i++) {
+          await recPage.evaluate(activeIdx => {
+            const nodes = document.querySelectorAll<HTMLElement>('.export-slide');
+            nodes.forEach((el, idx) => el.setAttribute('data-active', String(idx === activeIdx)));
+          }, i);
+          const waitMs = resolveExportFrameDelayMs(data.frames[i]?.slide.duration, masterDur, frameDelayMs ?? 1200);
+          await recPage.waitForTimeout(waitMs);
+        }
+        const vidHandle = recPage.video();
+        await recContext.close();
+        if (!vidHandle) throw new LibraryError(500, 'Playwright video recorder did not produce a video file');
+        const vidPath = await vidHandle.path();
+        const webmBytes = new Uint8Array(await readFile(vidPath));
+        return { bytes: webmBytes, mime: 'video/webm', filename };
+      } finally {
+        await rm(videoTmpDir, { recursive: true, force: true });
+      }
     }
     const staticInnerHtml = await page.locator('#export-deck').innerHTML();
     const embeddedFontsCss = buildMasterFontFaceCss(data.stage.master, rel => data.stage.assetMap?.[rel] ?? null);
@@ -594,7 +671,7 @@ export async function exportDeckArtifact(deckId: string, options: ExportOptions)
     buildFrames(playable, assetMap, [], options.revealMode === 'steps' ? 'steps' : 'final', pdfLayout),
     options.slideId,
   );
-  return renderArtifact(data, options.format, false, options.slideId, options.passphrase);
+  return renderArtifact(data, options.format, false, options.slideId, options.passphrase, options.frameDelayMs);
 }
 
 export async function exportTalkArtifact(talk: Talk, options: ExportOptions) {
@@ -622,5 +699,5 @@ export async function exportTalkArtifact(talk: Talk, options: ExportOptions) {
     buildFrames(talk.deck, assetMap, strokes, options.revealMode === 'steps' ? 'steps' : 'final', pdfLayout),
     options.slideId,
   );
-  return renderArtifact(data, options.format, includeMarks && strokes.length > 0, options.slideId, options.passphrase);
+  return renderArtifact(data, options.format, includeMarks && strokes.length > 0, options.slideId, options.passphrase, options.frameDelayMs);
 }

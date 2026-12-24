@@ -55,5 +55,5 @@
 - [x] **B-20 (`#53` · M · High)** — Scoped Local Video (`<Video src="assets/..." />` + PDF Poster Fallback)
 - [x] **B-21 (`#8` · M · Medium)** — Passphrase-Encrypted Offline HTML Export (`AES-GCM`)
 - [x] **B-22 (`#74` · M–L · Med-High)** — Rehearse Timings & Local `.webm` Slide-Show Recording
-- [ ] **B-23 (`#87` · M–L · Medium)** — Automated Export to Video (`.webm`/`.mp4`) or Animated `GIF`
+- [x] **B-23 (`#87` · M–L · Medium)** — Automated Export to Video (`.webm`/`.mp4`) or Animated `GIF`
 - [ ] **B-24 (`#57` · L · High)** — Permissioned Sandboxed React / JS Interactive Islands

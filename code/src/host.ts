@@ -153,11 +153,11 @@ function requireString(data: Record<string, unknown>, key: string): string {
   return data[key];
 }
 
-const allowedExportFormats = new Set<ExportFormat>(['html', 'pdf', 'png', 'jpg', 'svg']);
+const allowedExportFormats = new Set<ExportFormat>(['html', 'pdf', 'png', 'jpg', 'svg', 'webm', 'gif']);
 
 function parseExportRequest(data: Record<string, unknown>): ExportOptions {
   if (typeof data.format !== 'string' || !allowedExportFormats.has(data.format as ExportFormat)) {
-    throw new LibraryError(400, 'Export format must be html, pdf, png, jpg, or svg');
+    throw new LibraryError(400, 'Export format must be html, pdf, png, jpg, svg, webm, or gif');
   }
   if (data.revealMode !== undefined && data.revealMode !== 'final' && data.revealMode !== 'steps') {
     throw new LibraryError(400, 'Reveal mode must be final or steps');
@@ -167,6 +167,12 @@ function parseExportRequest(data: Record<string, unknown>): ExportOptions {
   }
   if (data.pdfLayout !== undefined && !isValidPdfLayout(data.pdfLayout)) {
     throw new LibraryError(400, 'Invalid pdfLayout');
+  }
+  if (
+    data.frameDelayMs !== undefined &&
+    (typeof data.frameDelayMs !== 'number' || !Number.isFinite(data.frameDelayMs) || data.frameDelayMs < 200 || data.frameDelayMs > 15_000)
+  ) {
+    throw new LibraryError(400, 'frameDelayMs must be between 200 and 15000');
   }
   let passphrase: string | undefined;
   try {
@@ -181,6 +187,7 @@ function parseExportRequest(data: Record<string, unknown>): ExportOptions {
     ...(typeof data.slideId === 'string' ? { slideId: data.slideId } : {}),
     ...(isValidPdfLayout(data.pdfLayout) ? { pdfLayout: data.pdfLayout } : {}),
     ...(passphrase ? { passphrase } : {}),
+    ...(typeof data.frameDelayMs === 'number' ? { frameDelayMs: Math.round(data.frameDelayMs) } : {}),
   };
 }
 

@@ -1166,7 +1166,7 @@ function updateEditor(): void {
   theme.value = compiled?.theme || 'signal';
   const invalid = !compiled || !compiled.slides.length || !canEditPreview();
   $('present').toggleAttribute('disabled', invalid);
-  for (const id of ['export-pdf', 'export-html', 'export-png', 'export-jpg', 'export-svg']) {
+  for (const id of ['export-pdf', 'export-html', 'export-png', 'export-jpg', 'export-svg', 'export-webm', 'export-gif']) {
     $(id).toggleAttribute('disabled', invalid);
   }
   $('preview-label').textContent = sorterGrid
@@ -1228,7 +1228,7 @@ function scheduleCompile(): void {
   $('preview-label').textContent = 'Preview edits paused until source is valid and current';
   status('Compiling draft…', true);
   $('present').setAttribute('disabled', '');
-  for (const id of ['export-pdf', 'export-html', 'export-png', 'export-jpg', 'export-svg']) {
+  for (const id of ['export-pdf', 'export-html', 'export-png', 'export-jpg', 'export-svg', 'export-webm', 'export-gif']) {
     $(id).setAttribute('disabled', '');
   }
   clearTimeout(compileTimer);
@@ -1748,7 +1748,7 @@ async function sendEvent(action: string, extra: Record<string, unknown> = {}): P
   } finally { eventPending = false; }
 }
 
-type ClientExportFormat = 'html' | 'pdf' | 'png' | 'jpg' | 'svg';
+type ClientExportFormat = 'html' | 'pdf' | 'png' | 'jpg' | 'svg' | 'webm' | 'gif';
 
 let exporting = false;
 async function downloadArtifact(
@@ -2418,7 +2418,7 @@ function wire(): void {
   });
   $('save').addEventListener('click', () => { clearTimeout(saveTimer); void save(); });
   $('present').addEventListener('click', () => { void startPresentation(); });
-  for (const fmt of ['pdf', 'html', 'png', 'jpg', 'svg'] as const) {
+  for (const fmt of ['pdf', 'html', 'png', 'jpg', 'svg', 'webm', 'gif'] as const) {
     $(`export-${fmt}`).addEventListener('click', () => { void exportFromEditor(fmt); });
     $(`presenter-export-${fmt}`).addEventListener('click', () => { void exportFromPresenter(fmt, true); });
   }
