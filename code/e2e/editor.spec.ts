@@ -89,9 +89,9 @@ test('author, persist, present and share only read-only public state', async ({ 
   await page.locator('#editor-actions .export-menu summary').click();
   await expect(page.locator('#editor-actions .export-options')).toBeVisible();
   await expect(page.locator('#editor-actions .export-options button')).toHaveText([
-    'Export to PDF', 'Export to HTML'
+    'Export to PDF', 'Export to HTML', 'Export to PNG', 'Export to JPG', 'Export to SVG'
   ]);
-  await expect(page.locator('#editor-actions .export-options button:enabled')).toHaveCount(2);
+  await expect(page.locator('#editor-actions .export-options button:enabled')).toHaveCount(5);
   await page.locator('#editor-actions .export-menu summary').click();
   await expect(page.locator('#save')).toHaveCSS('border-radius', '0px');
   await expect(page.locator('#editor-actions .editor-buttons')).toHaveCSS('border-radius', '0px');
@@ -348,8 +348,8 @@ Audience sees this.
   await expect(page.locator('#stage')).toHaveCSS('background-color', 'rgb(230, 232, 255)');
   await expect(page.locator('#jump option')).toHaveText(['1. Browser Acceptance', '2. Second Slide']);
   await page.locator('.presenter-export summary').click();
-  await expect(page.locator('.presenter-export .export-options button')).toHaveCount(2);
-  await expect(page.locator('.presenter-export .export-options button:enabled')).toHaveCount(2);
+  await expect(page.locator('.presenter-export .export-options button')).toHaveCount(5);
+  await expect(page.locator('.presenter-export .export-options button:enabled')).toHaveCount(5);
   await page.locator('.presenter-export summary').click();
   await expect(page.getByRole('button', { name: 'Save annotations' })).toBeDisabled();
   const popupPromise = context.waitForEvent('page');

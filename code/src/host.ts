@@ -5,7 +5,7 @@ import { compileDeck } from './deck';
 import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, featureToursRoot, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
 import { checkAssetAtDirectory, lintDeck } from './lint';
 import { clearSavedTalkMarks, createTalk, endTalk, event, getTalk, localAudienceStream, persistTalkMarks, presenterStream, privateState, publicState, publicViewers, restoreTalkMarks, setPointer, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
-import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type RevealExportMode } from './export';
+import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type ExportOptions } from './export';
 import { presenterSession, publicSnapshot, renderDeck } from './presentation-model';
 import { hasUiAssets, readFeatureTourBundle, readLeakMonShowcaseBundle, readPublicDistAsset } from './runtime-assets';
 import { assetResponse, ensureSampleImage, readDeckAsset, sampleImageResponse } from './sample-image';
@@ -150,15 +150,23 @@ function requireString(data: Record<string, unknown>, key: string): string {
   return data[key];
 }
 
-function parseExportRequest(data: Record<string, unknown>): { format: ExportFormat; revealMode: RevealExportMode; includeMarks: boolean } {
-  if (data.format !== 'html' && data.format !== 'pdf') throw new LibraryError(400, 'Export format must be html or pdf');
+const allowedExportFormats = new Set<ExportFormat>(['html', 'pdf', 'png', 'jpg', 'svg']);
+
+function parseExportRequest(data: Record<string, unknown>): ExportOptions {
+  if (typeof data.format !== 'string' || !allowedExportFormats.has(data.format as ExportFormat)) {
+    throw new LibraryError(400, 'Export format must be html, pdf, png, jpg, or svg');
+  }
   if (data.revealMode !== undefined && data.revealMode !== 'final' && data.revealMode !== 'steps') {
     throw new LibraryError(400, 'Reveal mode must be final or steps');
   }
+  if (data.slideId !== undefined && (typeof data.slideId !== 'string' || !/^[A-Za-z][\w-]*$/.test(data.slideId))) {
+    throw new LibraryError(400, 'Invalid slideId');
+  }
   return {
-    format: data.format,
+    format: data.format as ExportFormat,
     revealMode: data.revealMode === 'steps' ? 'steps' : 'final',
     includeMarks: data.includeMarks !== false,
+    ...(typeof data.slideId === 'string' ? { slideId: data.slideId } : {}),
   };
 }
 

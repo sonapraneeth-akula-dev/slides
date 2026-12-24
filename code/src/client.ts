@@ -918,8 +918,9 @@ function updateEditor(): void {
   theme.value = compiled?.theme || 'signal';
   const invalid = !compiled || !compiled.slides.length || !canEditPreview();
   $('present').toggleAttribute('disabled', invalid);
-  $('export-pdf').toggleAttribute('disabled', invalid);
-  $('export-html').toggleAttribute('disabled', invalid);
+  for (const id of ['export-pdf', 'export-html', 'export-png', 'export-jpg', 'export-svg']) {
+    $(id).toggleAttribute('disabled', invalid);
+  }
   $('preview-label').textContent = canEditPreview()
     ? 'Plain-text paragraphs can be edited here'
     : 'Preview edits paused until source is valid and current';
@@ -977,8 +978,9 @@ function scheduleCompile(): void {
   $('preview-label').textContent = 'Preview edits paused until source is valid and current';
   status('Compiling draft…', true);
   $('present').setAttribute('disabled', '');
-  $('export-pdf').setAttribute('disabled', '');
-  $('export-html').setAttribute('disabled', '');
+  for (const id of ['export-pdf', 'export-html', 'export-png', 'export-jpg', 'export-svg']) {
+    $(id).setAttribute('disabled', '');
+  }
   clearTimeout(compileTimer);
   compileTimer = setTimeout(async () => {
     const draft = sourceInput.value;
@@ -1437,8 +1439,10 @@ async function sendEvent(action: string, extra: Record<string, unknown> = {}): P
   } finally { eventPending = false; }
 }
 
+type ClientExportFormat = 'html' | 'pdf' | 'png' | 'jpg' | 'svg';
+
 let exporting = false;
-async function downloadArtifact(path: string, format: 'html' | 'pdf', includeMarks = true): Promise<void> {
+async function downloadArtifact(path: string, format: ClientExportFormat, includeMarks = true, slideId?: string): Promise<void> {
   if (exporting) return;
   exporting = true;
   document.querySelectorAll<HTMLDetailsElement>('details.export-menu[open]').forEach(menu => { menu.open = false; });
@@ -1447,7 +1451,7 @@ async function downloadArtifact(path: string, format: 'html' | 'pdf', includeMar
     const send = () => fetch(path, {
       method: 'POST',
       headers: { 'X-Slides-Token': token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ format, includeMarks }),
+      body: JSON.stringify({ format, includeMarks, ...(slideId ? { slideId } : {}) }),
     });
     let response = await send();
     if (response.status === 403 && response.headers.get('content-type')?.includes('application/json')) {
@@ -1480,7 +1484,7 @@ async function downloadArtifact(path: string, format: 'html' | 'pdf', includeMar
   }
 }
 
-async function exportFromEditor(format: 'html' | 'pdf'): Promise<void> {
+async function exportFromEditor(format: ClientExportFormat): Promise<void> {
   clearTimeout(saveTimer);
   clearTimeout(compileTimer);
   if (!canEditPreview()) { notify('Wait for a valid, current preview before exporting.'); return; }
@@ -1489,7 +1493,7 @@ async function exportFromEditor(format: 'html' | 'pdf'): Promise<void> {
   await downloadArtifact(`/api/decks/${encodeURIComponent(deckId)}/export`, format, false);
 }
 
-async function exportFromPresenter(format: 'html' | 'pdf', includeMarks = true): Promise<void> {
+async function exportFromPresenter(format: ClientExportFormat, includeMarks = true): Promise<void> {
   if (!session) return;
   await downloadArtifact(`/api/sessions/${encodeURIComponent(session.sessionId)}/export`, format, includeMarks);
 }
@@ -1764,10 +1768,10 @@ function wire(): void {
   });
   $('save').addEventListener('click', () => { clearTimeout(saveTimer); void save(); });
   $('present').addEventListener('click', () => { void startPresentation(); });
-  $('export-pdf').addEventListener('click', () => { void exportFromEditor('pdf'); });
-  $('export-html').addEventListener('click', () => { void exportFromEditor('html'); });
-  $('presenter-export-pdf').addEventListener('click', () => { void exportFromPresenter('pdf', true); });
-  $('presenter-export-html').addEventListener('click', () => { void exportFromPresenter('html', true); });
+  for (const fmt of ['pdf', 'html', 'png', 'jpg', 'svg'] as const) {
+    $(`export-${fmt}`).addEventListener('click', () => { void exportFromEditor(fmt); });
+    $(`presenter-export-${fmt}`).addEventListener('click', () => { void exportFromPresenter(fmt, true); });
+  }
   $('save-annotations').addEventListener('click', () => { void exportFromPresenter('pdf', true); });
   $('persist-ink').addEventListener('click', async () => {
     if (!session) return;
