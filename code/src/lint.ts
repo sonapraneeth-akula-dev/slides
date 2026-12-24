@@ -5,6 +5,7 @@ import { parseChart, safeMermaid } from './fence-validation';
 import { hasSymlink, libraryRoot } from './library';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 import { parseSlideLink } from './slide-link';
+import { parseTableFence } from './table-fence';
 
 export interface LintDiagnostic {
   line: number;
@@ -162,6 +163,7 @@ export async function lintDeck(
 
     let fenceMarker: string | undefined;
     let fenceLang = '';
+    let fenceInfo = '';
     let fenceStartLine = directiveLine;
     let fenceBody: string[] = [];
     let flowDepth = 0;
@@ -178,7 +180,8 @@ export async function lintDeck(
       if (fenceMatch) {
         if (!fenceMarker) {
           fenceMarker = fenceMatch[1];
-          fenceLang = /^[^\s{]*/.exec(fenceMatch[2].trim())?.[0].toLowerCase() ?? '';
+          fenceInfo = fenceMatch[2].trim();
+          fenceLang = /^[^\s{]*/.exec(fenceInfo)?.[0].toLowerCase() ?? '';
           fenceStartLine = item.line;
           fenceBody = [];
         } else if (trimmed.startsWith(fenceMarker[0].repeat(fenceMarker.length))) {
@@ -192,6 +195,19 @@ export async function lintDeck(
                 severity: 'error',
                 code: 'CHART_INVALID',
                 message: error instanceof Error ? error.message : 'Invalid chart block',
+                slideId: slide.id,
+                sourceSpan: spanForLine(lines, fenceStartLine),
+              });
+            }
+          } else if (fenceLang === 'table') {
+            try { parseTableFence(content, fenceInfo); }
+            catch (error) {
+              diagnostics.push({
+                line: fenceStartLine,
+                column: 1,
+                severity: 'error',
+                code: 'TABLE_INVALID',
+                message: error instanceof Error ? error.message : 'Invalid table block',
                 slideId: slide.id,
                 sourceSpan: spanForLine(lines, fenceStartLine),
               });
@@ -254,9 +270,9 @@ export async function lintDeck(
       }
       if (/^<Panels\b/.test(trimmed)) { panelsDepth++; continue; }
       if (trimmed === '</Panels>') { if (panelsDepth > 0) panelsDepth--; continue; }
-      if (/^<(?:Banner|Box|Card|Split|Cards|Steps|BadgeList)\b/.test(trimmed)) { structuredDepth++; continue; }
-      if (/^<\/(?:Banner|Box|Card|Split|Cards|Steps|BadgeList)>$/.test(trimmed)) { if (structuredDepth > 0) structuredDepth--; continue; }
-      const isComponentWrapper = /^<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Step|Panels|Panel|Split|Stack|Steps|StepItem|SectionLabel|BadgeList|BadgeRow)\b.*>$/.test(trimmed) || /^<(?:Arrow|Stat)\b.*\/>$/.test(trimmed);
+      if (/^<(?:Banner|Box|Card|Split|Cards|Steps|BadgeList|Table)\b/.test(trimmed)) { structuredDepth++; continue; }
+      if (/^<\/(?:Banner|Box|Card|Split|Cards|Steps|BadgeList|Table)>$/.test(trimmed)) { if (structuredDepth > 0) structuredDepth--; continue; }
+      const isComponentWrapper = /^<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Step|Panels|Panel|Split|Stack|Steps|StepItem|SectionLabel|BadgeList|BadgeRow|Table)\b.*>$/.test(trimmed) || /^<(?:Arrow|Stat)\b.*\/>$/.test(trimmed);
       if (trimmed && flowDepth === 0 && panelsDepth === 0 && structuredDepth === 0 && !isComponentWrapper) {
         proseLines++;
         proseChars += trimmed.length;

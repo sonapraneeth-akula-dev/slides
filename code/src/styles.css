@@ -995,10 +995,25 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .stage blockquote { margin-inline: 0; padding-left: 1em; border-left: 4px solid var(--slide-accent); }
 .stage table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .stage td, .stage th { padding: .4em .6em; border: 1px solid var(--slide-muted); text-align: left; }
-.stage thead th { font-weight: 800; color: var(--slide-text); background: color-mix(in srgb, var(--slide-accent) 16%, var(--slide-surface)); }
-.stage tbody tr:nth-child(even) { background: color-mix(in srgb, var(--slide-accent) 8%, var(--slide-surface)); }
+.stage :is(td, th)[data-align="center"] { text-align: center; }
+.stage :is(td, th)[data-align="right"] { text-align: right; }
+.stage thead th { font-weight: 800; color: var(--slide-text); background: color-mix(in srgb, var(--table-accent, var(--slide-accent)) 16%, var(--slide-surface)); }
+.stage tbody tr:nth-child(even) { background: color-mix(in srgb, var(--table-accent, var(--slide-accent)) 8%, var(--slide-surface)); }
 .stage tbody tr:nth-child(odd) { background: var(--slide-surface); }
-.stage tbody tr:hover { background: color-mix(in srgb, var(--slide-accent) 16%, var(--slide-surface)); }
+.stage tbody tr:hover { background: color-mix(in srgb, var(--table-accent, var(--slide-accent)) 16%, var(--slide-surface)); }
+.stage .slide-table-wrap { margin: .5em 0; }
+.stage .slide-table-wrap[data-tone="blue"] { --table-accent: #0284c7; }
+.stage .slide-table-wrap[data-tone="teal"] { --table-accent: #0d9488; }
+.stage .slide-table-wrap[data-tone="green"] { --table-accent: #059669; }
+.stage .slide-table-wrap[data-tone="amber"] { --table-accent: #d97706; }
+.stage .slide-table-wrap[data-tone="red"] { --table-accent: #dc2626; }
+.stage .slide-table-wrap[data-tone="purple"] { --table-accent: #7c3aed; }
+.stage .slide-table-wrap .table-caption { margin: 0 0 .3em; font-size: .82em; font-weight: 700; color: var(--slide-muted); text-align: left; caption-side: top; }
+.stage .slide-table-wrap[data-variant="compact"] :is(td, th) { padding: .22em .45em; font-size: .86em; }
+.stage .slide-table-wrap[data-variant="bordered"] tbody tr { background: var(--slide-surface); }
+.stage .slide-table-wrap[data-variant="bordered"] :is(td, th) { border-width: 1.5px; }
+.stage .slide-table-wrap[data-variant="minimal"] :is(td, th) { border-inline: 0; border-top: 0; border-bottom: 1px solid color-mix(in srgb, var(--slide-muted) 45%, var(--slide-surface)); }
+.stage .slide-table-wrap[data-variant="minimal"] tbody tr { background: transparent; }
 .slide-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4%; }
 .stage[data-layout="three-columns"] .slide-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stage[data-layout="picture-text"] .slide-columns { grid-template-columns: 1.2fr 1fr; }

@@ -7,6 +7,7 @@ import 'highlight.js/styles/github.css';
 import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { parseChart, safeMermaid, type ChartData } from './fence-validation';
 import { parseSlideLink } from './slide-link';
+import { parseCellSpanDirective, parseTableFence, renderTableFenceHtml } from './table-fence';
 import { backgroundStyles, isDarkTheme, metadataPositions, resolveAspectRatio, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
 import { buildMasterFontFaceCss, defaultMonoFontStack, defaultSansFontStack, effectiveRoleFontFamily, fontRoles } from './font-family';
 
@@ -129,6 +130,13 @@ md.renderer.rules.fence = (tokens, index) => {
   if (language === 'mermaid' || language === 'chart') {
     return `<div class="special-fence" data-kind="${language}" data-source="${encodeURIComponent(token.content)}"></div>`;
   }
+  if (language === 'table') {
+    try {
+      return renderTableFenceHtml(parseTableFence(token.content, token.info));
+    } catch (error) {
+      return `<p class="render-fallback" role="note">Table could not be rendered: ${escapeHtml(error instanceof Error ? error.message : 'invalid CSV')}</p>`;
+    }
+  }
   if (language === 'terminal') return terminal(token.content, title);
   const code = hljs.getLanguage(language) && token.content.length < 30_000
     ? hljs.highlight(token.content, { language, ignoreIllegals: true }).value
@@ -144,7 +152,7 @@ md.renderer.rules.fence = (tokens, index) => {
 };
 
 // Static MDX-style components: attributes are plain strings, never evaluated.
-const componentTag = /^<(Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow)((?:\s+[a-z]+="[^"<{}]*")*)\s*>$/;
+const componentTag = /^<(Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow|Table)((?:\s+[a-z]+="[^"<{}]*")*)\s*>$/;
 const arrowTag = /^<Arrow((?:\s+[a-z]+="[^"<{}]*")+)\s*\/>$/;
 const statTag = /^<Stat((?:\s+[a-z]+="[^"<{}]*")+)\s*\/>$/;
 const calloutTypes: Record<string, string> = { note: 'Note', tip: 'Tip', warning: 'Warning' };
@@ -232,6 +240,12 @@ md.renderer.rules.component_open = (tokens, index) => {
   if (name === 'Cards') {
     const cols = ['2', '3', '4'].includes(meta.columns) ? ` data-columns="${meta.columns}"` : '';
     return `<div class="component-cards"${cols}>`;
+  }
+  if (name === 'Table') {
+    const variant = ['striped', 'bordered', 'compact', 'minimal'].includes(meta.variant) ? meta.variant : 'striped';
+    const toneAttr = cardTones.has(meta.tone) && meta.tone !== 'dark' ? ` data-tone="${meta.tone}"` : '';
+    const captionHtml = meta.caption ? `<p class="table-caption">${escapeHtml(meta.caption)}</p>` : '';
+    return `<div class="slide-table-wrap" data-variant="${variant}"${toneAttr}>${captionHtml}`;
   }
   if (name === 'Card') {
     const toneAttr = cardTones.has(meta.tone) ? ` data-tone="${meta.tone}"` : '';
@@ -326,7 +340,7 @@ md.renderer.rules.component_open = (tokens, index) => {
 md.renderer.rules.component_close = (tokens, index) => {
   const name = tokens[index].info;
   if (name === 'Banner') return '</div></header>';
-  if (name === 'Box' || name === 'Cards' || name === 'Panels' || name === 'Split' || name === 'Stack' || name === 'Steps' || name === 'Col' || name === 'SectionLabel' || name === 'BadgeList') return '</div>';
+  if (name === 'Box' || name === 'Cards' || name === 'Panels' || name === 'Split' || name === 'Stack' || name === 'Steps' || name === 'Col' || name === 'SectionLabel' || name === 'BadgeList' || name === 'Table') return '</div>';
   if (name === 'Flow' || name === 'StepItem' || name === 'BadgeRow') return '</div></div>';
   if (name === 'Card') {
     const meta = (tokens[index].meta ?? {}) as Record<string, string>;
@@ -461,13 +475,40 @@ md.renderer.rules.math_block = (tokens, index) => {
   }
 };
 
+function enhanceMarkdownTables(root: HTMLElement): void {
+  for (const cell of root.querySelectorAll<HTMLTableCellElement>('th, td')) {
+    const styleAlign = cell.style.textAlign;
+    if (styleAlign === 'left' || styleAlign === 'center' || styleAlign === 'right') {
+      cell.dataset.align = styleAlign;
+    }
+    const raw = cell.textContent ?? '';
+    if (!raw.startsWith('{')) continue;
+    try {
+      const spec = parseCellSpanDirective(raw);
+      if (spec.skip) {
+        cell.remove();
+        continue;
+      }
+      if (spec.colspan > 1 || spec.rowspan > 1) {
+        if (spec.colspan > 1) cell.colSpan = spec.colspan;
+        if (spec.rowspan > 1) cell.rowSpan = spec.rowspan;
+        const firstTextNode = [...cell.childNodes].find(node => node.nodeType === Node.TEXT_NODE);
+        if (firstTextNode && firstTextNode.textContent) {
+          firstTextNode.textContent = firstTextNode.textContent.replace(/^\s*\{(?:(?:colspan|rowspan)=\d+\s*)+\}\s*/, '');
+        }
+      }
+    } catch { /* keep literal cell text when malformed */ }
+  }
+}
+
 export function markdown(source: string, assetBase?: string, assetMap?: Record<string, string>): HTMLElement {
   const element = document.createElement('div');
   element.className = 'slide-markdown';
   element.innerHTML = DOMPurify.sanitize(md.render(source, { assetBase, assetMap }), {
-    ADD_ATTR: ['target', 'data-slide-jump'],
+    ADD_ATTR: ['target', 'data-slide-jump', 'data-align'],
     FORBID_TAGS: ['iframe', 'object', 'form', 'script', 'style'],
   });
+  enhanceMarkdownTables(element);
   if (assetMap) {
     for (const img of element.querySelectorAll<HTMLImageElement>('img.slide-image[data-asset-key]')) {
       const key = img.getAttribute('data-asset-key') || '';
