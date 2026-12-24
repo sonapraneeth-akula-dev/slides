@@ -1,6 +1,6 @@
 import YAML from 'yaml';
 import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, themeNames, type AspectRatio, type BackgroundStyle, type MetadataKey } from './slide-options';
-import { parseAssetReference, sampleImageReference } from './sample-image-reference';
+import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 
 export type MasterValue = string | number | boolean;
 
@@ -152,8 +152,13 @@ export function clearTheme(source: string): string {
 }
 
 export function setMaster(source: string, field: string, value?: MasterValue): string {
-  if (!/^(surface|text|accent|muted|aspectRatio|headingFont|headingPlacement|bodyFont|codeFont|headingSize|bodySize|codeSize|background|backgroundImage|backgroundScrim|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
+  if (!/^(surface|text|accent|muted|aspectRatio|headingFont|headingFontFile|headingPlacement|bodyFont|bodyFontFile|codeFont|codeFontFile|headingSize|bodySize|codeSize|background|backgroundImage|backgroundScrim|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
     throw new Error(`Unknown master field: ${field}`);
+  }
+  if ((field === 'headingFontFile' || field === 'bodyFontFile' || field === 'codeFontFile') && value !== undefined) {
+    if (typeof value !== 'string' || !parseFontAssetReference(value)) {
+      throw new Error(`${field} must be a relative assets/<path>.woff2, .woff, or .ttf font file.`);
+    }
   }
   if (field === 'aspectRatio' && value !== undefined && !aspectRatios.includes(String(value) as AspectRatio)) {
     throw new Error(`Unknown aspectRatio: ${value}`);

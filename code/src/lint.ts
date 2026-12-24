@@ -3,7 +3,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { compileDeck, type Compilation } from './deck';
 import { parseChart, safeMermaid } from './fence-validation';
 import { hasSymlink, libraryRoot } from './library';
-import { parseAssetReference, sampleImageReference } from './sample-image-reference';
+import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 import { parseSlideLink } from './slide-link';
 
 export interface LintDiagnostic {
@@ -86,6 +86,29 @@ export async function lintDeck(
           message: state === 'symlink'
             ? `Master background image "assets/${masterRel}" is a symlink and will not be served`
             : `Master background image "assets/${masterRel}" was not found`,
+          ...(state === 'symlink' ? { permissionBlocked: true } : {}),
+          sourceSpan: spanForLine(lines, 2),
+        });
+      }
+    }
+  }
+
+  if (options?.checkAsset) {
+    for (const fontKey of ['headingFontFile', 'bodyFontFile', 'codeFontFile'] as const) {
+      const rawFont = compilation.deck.master[fontKey];
+      if (typeof rawFont !== 'string') continue;
+      const fontRel = parseFontAssetReference(rawFont);
+      if (!fontRel) continue;
+      const state = await options.checkAsset(fontRel);
+      if (state !== 'ok') {
+        diagnostics.push({
+          line: 2,
+          column: 1,
+          severity: 'warning',
+          code: state === 'symlink' ? 'ASSET_SYMLINK' : 'ASSET_MISSING',
+          message: state === 'symlink'
+            ? `Master font asset "assets/${fontRel}" is a symlink and will not be served`
+            : `Master font asset "assets/${fontRel}" was not found`,
           ...(state === 'symlink' ? { permissionBlocked: true } : {}),
           sourceSpan: spanForLine(lines, 2),
         });

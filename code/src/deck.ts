@@ -1,7 +1,7 @@
 import YAML from 'yaml';
 import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, themeNames, type AspectRatio, type BackgroundStyle, type DocumentMeta } from './slide-options';
 import { validFontFamily } from './font-family';
-import { parseAssetReference, sampleImageReference } from './sample-image-reference';
+import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 
 export { layouts, type DocumentMeta };
 export type Layout = typeof layouts[number];
@@ -22,6 +22,7 @@ const slideId = /^[A-Za-z][\w-]*$/;
 const themes = new Set<string>(themeNames);
 const colors = new Set(['surface', 'text', 'accent', 'muted']);
 const fonts = new Set(['headingFont', 'bodyFont', 'codeFont']);
+const fontFiles = new Set(['headingFontFile', 'bodyFontFile', 'codeFontFile']);
 const sizes = new Set(['headingSize', 'bodySize', 'codeSize']);
 const metadataKeys = new Set(metadataPositions.map(position => `metadata${position}`));
 const allowedMetadata = new Set(metadataValues);
@@ -127,6 +128,9 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       }
     } else if (colors.has(key) && (typeof value !== 'string' || !/^#[\da-fA-F]{6}$/.test(value))) fail(2, `${key} must be a hex color`);
     else if (fonts.has(key) && !validFontFamily(value)) fail(2, `${key} must be a valid font family`);
+    else if (fontFiles.has(key) && (typeof value !== 'string' || !parseFontAssetReference(value))) {
+      fail(2, `${key} must be a relative assets/<path>.woff2, .woff, or .ttf font file`);
+    }
     else if (sizes.has(key) && (typeof value !== 'number' || value < 12 || value > 120)) fail(2, `${key} must be between 12 and 120`);
     else if (insets.has(key) && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 20)) fail(2, `${key} must be between 0 and 20 percent`);
     else if (key === 'headingPlacement' && !['left', 'center', 'right'].includes(String(value))) fail(2, 'Unknown heading placement');
@@ -142,7 +146,7 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
     }
     else if (key === 'backdrop' && !['off', 'drift'].includes(String(value))) fail(2, 'Unknown backdrop');
     else if (['logo', 'footer'].includes(key) && typeof value !== 'string') fail(2, `${key} must be text`);
-    else if (!['logo', 'footer', 'footerNumber', 'background', 'backgroundImage', 'backgroundScrim', 'backdrop', 'headingPlacement', 'aspectRatio'].includes(key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
+    else if (!['logo', 'footer', 'footerNumber', 'background', 'backgroundImage', 'backgroundScrim', 'backdrop', 'headingPlacement', 'aspectRatio'].includes(key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !fontFiles.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
   }
   const effectiveMaster = { ...master };
   delete effectiveMaster.metadata;
@@ -388,6 +392,13 @@ export function referencedAssets(deck: Deck): string[] {
     if (rel) found.add(rel);
   };
   addBgRef(deck.master.backgroundImage);
+  for (const fontKey of fontFiles) {
+    const rawFont = deck.master[fontKey];
+    if (typeof rawFont === 'string') {
+      const relFont = parseFontAssetReference(rawFont);
+      if (relFont) found.add(relFont);
+    }
+  }
   const imagePattern = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
   for (const slide of deck.slides) {
     addBgRef(slide.backgroundImage);

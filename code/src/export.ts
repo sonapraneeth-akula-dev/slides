@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import type { Deck as SourceDeck } from './deck';
 import { playableDeck, referencedAssets } from './deck';
 import type { ExportDocumentData, ExportFrame } from './export-player';
+import { buildMasterFontFaceCss } from './font-family';
 import { LibraryError, openDeck } from './library';
 import { renderDeck } from './presentation-model';
 import type { Stroke } from './render';
@@ -212,6 +213,8 @@ function bootstrapRenderHtml(title: string, css: string, playerJs: string, data:
   const safeJson = JSON.stringify(data).replace(/</g, '\\u003c');
   const safeJs = playerJs.replace(/<\/script/gi, '<\\/script');
   const metaHtml = renderDocMetaHtml(data.stage.docMeta);
+  const embeddedFontsCss = buildMasterFontFaceCss(data.stage.master, rel => data.stage.assetMap?.[rel] ?? null);
+  const fullCss = embeddedFontsCss ? `${embeddedFontsCss}\n${css}` : css;
   const toolbar = includeToolbar
     ? `<header class="export-toolbar"><strong>${escapeHtml(title)}</strong><span id="export-counter"></span><button type="button" id="export-prev">Previous</button><button type="button" id="export-next">Next</button><button type="button" id="export-mode">Continuous view</button></header>`
     : '';
@@ -221,10 +224,10 @@ function bootstrapRenderHtml(title: string, css: string, playerJs: string, data:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />${metaHtml}
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
   <link rel="icon" type="image/svg+xml" href="${inlineFaviconHref}" />
   <title>${escapeHtml(title)}</title>
-  <style>${css.replace(/<\/style/gi, '<\\/style')}</style>
+  <style>${fullCss.replace(/<\/style/gi, '<\\/style')}</style>
 </head>
 <body class="export-body">
   ${toolbar}
@@ -236,17 +239,18 @@ function bootstrapRenderHtml(title: string, css: string, playerJs: string, data:
 </html>`;
 }
 
-function wrapStaticHtml(title: string, css: string, renderedInnerHtml: string, docMeta?: SourceDeck['docMeta']): string {
+function wrapStaticHtml(title: string, css: string, renderedInnerHtml: string, docMeta?: SourceDeck['docMeta'], embeddedFontsCss = ''): string {
   const metaHtml = renderDocMetaHtml(docMeta);
+  const fullCss = embeddedFontsCss ? `${embeddedFontsCss}\n${css}` : css;
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />${metaHtml}
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
   <link rel="icon" type="image/svg+xml" href="${inlineFaviconHref}" />
   <title>${escapeHtml(title)}</title>
-  <style>${css.replace(/<\/style/gi, '<\\/style')}</style>
+  <style>${fullCss.replace(/<\/style/gi, '<\\/style')}</style>
 </head>
 <body class="export-body">
   <header class="export-toolbar">
@@ -369,7 +373,8 @@ async function renderArtifact(data: ExportDocumentData, format: ExportFormat, an
       return { bytes: new Uint8Array(pdfBuffer), mime: 'application/pdf', filename };
     }
     const staticInnerHtml = await page.locator('#export-deck').innerHTML();
-    const html = wrapStaticHtml(data.stage.title, css, staticInnerHtml, data.stage.docMeta);
+    const embeddedFontsCss = buildMasterFontFaceCss(data.stage.master, rel => data.stage.assetMap?.[rel] ?? null);
+    const html = wrapStaticHtml(data.stage.title, css, staticInnerHtml, data.stage.docMeta, embeddedFontsCss);
     return { bytes: new Uint8Array(Buffer.from(html, 'utf8')), mime: 'text/html; charset=utf-8', filename };
   } finally {
     await browser.close();

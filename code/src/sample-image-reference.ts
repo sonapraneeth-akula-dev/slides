@@ -1,7 +1,7 @@
 export const sampleImageReference = 'assets/sample-landscape.svg';
 export const sampleImageUrl = '/api/sample-image';
 
-const assetMimeTypes: Record<string, string> = {
+const imageMimeTypes: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -10,17 +10,49 @@ const assetMimeTypes: Record<string, string> = {
   '.svg': 'image/svg+xml',
 };
 
-export function parseAssetReference(src: string): string | null {
+const fontMimeTypes: Record<string, string> = {
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+};
+
+function parseRelativeAssetPath(src: string): string | null {
   if (typeof src !== 'string' || !src.startsWith('assets/') || src.length > 240) return null;
   const rel = src.slice('assets/'.length);
   const parts = rel.split('/');
   if (!parts.length || parts.length > 3) return null;
   if (parts.some(part => !part || part === '.' || part === '..' || !/^[\w][\w.-]*$/.test(part))) return null;
-  return assetMimeType(rel) ? rel : null;
+  return rel;
+}
+
+export function parseAssetReference(src: string): string | null {
+  const rel = parseRelativeAssetPath(src);
+  return rel && assetMimeType(rel) ? rel : null;
+}
+
+export function parseFontAssetReference(src: string): string | null {
+  const rel = parseRelativeAssetPath(src);
+  return rel && fontMimeType(rel) ? rel : null;
 }
 
 export function assetMimeType(relPath: string): string | null {
   const dot = relPath.lastIndexOf('.');
   if (dot <= 0) return null;
-  return assetMimeTypes[relPath.slice(dot).toLowerCase()] ?? null;
+  return imageMimeTypes[relPath.slice(dot).toLowerCase()] ?? null;
+}
+
+export function fontMimeType(relPath: string): string | null {
+  const dot = relPath.lastIndexOf('.');
+  if (dot <= 0) return null;
+  return fontMimeTypes[relPath.slice(dot).toLowerCase()] ?? null;
+}
+
+export function parseAnyDeckAsset(src: string): { readonly rel: string; readonly mime: string; readonly kind: 'image' | 'font' } | null {
+  const rel = parseRelativeAssetPath(src);
+  if (!rel) return null;
+  const imgMime = assetMimeType(rel);
+  if (imgMime) return { rel, mime: imgMime, kind: 'image' };
+  const fntMime = fontMimeType(rel);
+  if (fntMime) return { rel, mime: fntMime, kind: 'font' };
+  return null;
 }

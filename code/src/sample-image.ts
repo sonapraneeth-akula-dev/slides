@@ -3,7 +3,7 @@ import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deckDirectory, hasSymlink, LibraryError, libraryRoot } from './library';
 import { readBundledSampleSvg } from './runtime-assets';
-import { assetMimeType, parseAssetReference, sampleImageReference } from './sample-image-reference';
+import { parseAnyDeckAsset, sampleImageReference } from './sample-image-reference';
 
 async function bundledImage(): Promise<Buffer> {
   const bytes = await readBundledSampleSvg();
@@ -47,9 +47,9 @@ export function assetResponse(asset: { bytes: Uint8Array<ArrayBuffer>; mime: str
 }
 
 export async function readDeckAsset(deckId: string, relPath: string, root = libraryRoot): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string } | null> {
-  const normalized = parseAssetReference(`assets/${relPath}`);
-  const mime = normalized ? assetMimeType(normalized) : null;
-  if (!normalized || !mime) return null;
+  const parsed = parseAnyDeckAsset(`assets/${relPath}`);
+  if (!parsed) return null;
+  const { rel: normalized, mime } = parsed;
   const deckDir = await deckDirectory(deckId);
   const candidates = [join(deckDir, 'assets', ...normalized.split('/')), join(root, 'assets', ...normalized.split('/'))];
   const seen = new Set<string>();
@@ -62,8 +62,8 @@ export async function readDeckAsset(deckId: string, relPath: string, root = libr
       if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR'].includes(String(error.code))) continue;
       throw error;
     }
-    if (await hasSymlink(candidate)) throw new LibraryError(403, 'Image asset must not be a symlink');
-    if (!info.isFile() || info.size > 10_000_000) throw new LibraryError(400, 'Image asset must be a file under 10 MB');
+    if (await hasSymlink(candidate)) throw new LibraryError(403, 'Deck asset must not be a symlink');
+    if (!info.isFile() || info.size > 10_000_000) throw new LibraryError(400, 'Deck asset must be a file under 10 MB');
     return { bytes: new Uint8Array(await readFile(candidate)), mime };
   }
   return null;

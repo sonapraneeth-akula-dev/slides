@@ -8,7 +8,7 @@ import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sam
 import { parseChart, safeMermaid, type ChartData } from './fence-validation';
 import { parseSlideLink } from './slide-link';
 import { backgroundStyles, isDarkTheme, metadataPositions, resolveAspectRatio, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
-import { defaultMonoFontStack, defaultSansFontStack, validFontFamily } from './font-family';
+import { buildMasterFontFaceCss, defaultMonoFontStack, defaultSansFontStack, effectiveRoleFontFamily, fontRoles } from './font-family';
 
 export { parseChart, safeMermaid, type ChartData, type DocumentMeta };
 
@@ -80,6 +80,7 @@ export interface Snapshot {
 const md = new MarkdownIt({ html: false, linkify: false, breaks: true });
 const safeAssetBase = /^\/(?:api\/(?:deck-assets|public)\/|assets\/)[A-Za-z0-9/_-]+$/;
 const safeDataImage = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+const safeDataFont = /^data:font\/(?:woff2|woff|ttf);base64,[A-Za-z0-9+/=]+$/;
 md.renderer.rules.image = (tokens, index, _options, env) => {
   const token = tokens[index];
   const alt = token.content || 'Unlabelled image';
@@ -980,6 +981,33 @@ export const themePresets: Record<string, Record<string, string>> = Object.fromE
   Object.entries(builtInThemePresets).map(([name, palette]) => [name, { ...palette }]),
 );
 
+function resolveFontAssetUrl(relPath: string, stage: Stage): string | null {
+  const inlined = stage.assetMap?.[relPath];
+  if (inlined && safeDataFont.test(inlined)) return inlined;
+  if (stage.assetBase && safeAssetBase.test(stage.assetBase)) {
+    return `${stage.assetBase}/${relPath.split('/').map(encodeURIComponent).join('/')}`;
+  }
+  return null;
+}
+
+function syncDynamicFontStyle(stage: Stage): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  const css = buildMasterFontFaceCss(stage.master, rel => resolveFontAssetUrl(rel, stage));
+  let styleEl = document.getElementById('slides-dynamic-fonts') as HTMLStyleElement | null;
+  if (!css) {
+    styleEl?.remove();
+    return;
+  }
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'slides-dynamic-fonts';
+    document.head.append(styleEl);
+  }
+  if (styleEl.textContent !== css) {
+    styleEl.textContent = css;
+  }
+}
+
 function resolveBackgroundAssetUrl(raw: string, stage: Stage): string | null {
   if (raw === sampleImageReference) {
     const inlined = stage.assetMap?.[sampleImageReference];
@@ -1036,13 +1064,15 @@ function setAppearance(host: HTMLElement, stage: Stage, slide?: Slide): void {
     const value = slidePreset ? undefined : stage.master?.[key];
     host.style.setProperty(`--slide-${key}`, typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : preset[key]);
   }
-  for (const key of ['headingFont', 'bodyFont', 'codeFont'] as const) {
-    const value = stage.master?.[key];
-    const fallback = key === 'codeFont' ? defaultMonoFontStack : defaultSansFontStack;
-    host.style.setProperty(`--${key}`, validFontFamily(value)
-      ? value === 'system-ui' ? defaultSansFontStack
-        : value === 'ui-monospace' ? defaultMonoFontStack
-        : `${JSON.stringify(value)}, ${fallback}`
+  syncDynamicFontStyle(stage);
+  for (const role of fontRoles) {
+    const key = `${role}Font` as const;
+    const family = effectiveRoleFontFamily(stage.master, role);
+    const fallback = role === 'code' ? defaultMonoFontStack : defaultSansFontStack;
+    host.style.setProperty(`--${key}`, family
+      ? family === 'system-ui' ? defaultSansFontStack
+        : family === 'ui-monospace' ? defaultMonoFontStack
+        : `${JSON.stringify(family)}, ${fallback}`
       : fallback);
   }
   const size = (key: string, baseline: number): number => {
