@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it';
+import type { MagnifierViewport } from './magnifier';
 import katex from 'katex';
 import hljs from 'highlight.js/lib/common';
 import DOMPurify from 'dompurify';
@@ -80,7 +81,13 @@ export interface Snapshot {
   slideId: string;
   step: number;
   stage: Stage;
-  overlay: { strokes: Stroke[]; canRedo?: boolean; mode: unknown; laser?: PointerPosition | null };
+  overlay: {
+    strokes: Stroke[];
+    canRedo?: boolean;
+    mode: unknown;
+    laser?: PointerPosition | null;
+    viewport?: MagnifierViewport | null;
+  };
   ended: boolean;
 }
 

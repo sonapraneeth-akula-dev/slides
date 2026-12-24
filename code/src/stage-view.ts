@@ -1,3 +1,4 @@
+import { magnifierTransformCss, type MagnifierViewport } from './magnifier';
 import { overlayMode, renderInk, renderStage, type PointerPosition, type Snapshot } from './render';
 import { resolveTransition, type TransitionPreset } from './slide-options';
 
@@ -37,6 +38,28 @@ export function drawPointer(laser: HTMLElement | null, pointer: PointerPosition 
   laser.style.top = `${pointer.y * 100}%`;
 }
 
+export function drawViewport(
+  stage: HTMLElement,
+  ink: SVGSVGElement,
+  frame: HTMLElement,
+  viewport: MagnifierViewport | null | undefined,
+): void {
+  const transform = magnifierTransformCss(viewport);
+  if (transform) {
+    frame.dataset.zoomed = 'true';
+    stage.style.transformOrigin = '0 0';
+    stage.style.transform = transform;
+    ink.style.transformOrigin = '0 0';
+    ink.style.transform = transform;
+  } else {
+    delete frame.dataset.zoomed;
+    stage.style.removeProperty('transform-origin');
+    stage.style.removeProperty('transform');
+    ink.style.removeProperty('transform-origin');
+    ink.style.removeProperty('transform');
+  }
+}
+
 export async function drawStage(
   snapshot: Snapshot, stage: HTMLElement, ink: SVGSVGElement, mask: HTMLElement, frame: HTMLElement, laser?: HTMLElement | null,
 ): Promise<void> {
@@ -67,6 +90,7 @@ export async function drawStage(
   mask.textContent = mode === 'blackout' ? 'Blackout' : '';
   frame.dataset.mode = mode;
   renderInk(ink, snapshot.overlay?.strokes || [], snapshot.slideId, snapshot.step, snapshot.stage.master?.aspectRatio);
+  drawViewport(stage, ink, frame, snapshot.overlay?.viewport);
   if (laser) drawPointer(laser, snapshot.overlay?.laser);
 }
 

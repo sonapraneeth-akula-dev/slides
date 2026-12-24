@@ -4,7 +4,7 @@ import { publicAssetPath } from './asset-path';
 import { compileDeck } from './deck';
 import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, featureToursRoot, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
 import { checkAssetAtDirectory, lintDeck } from './lint';
-import { clearSavedTalkMarks, createTalk, endTalk, event, getTalk, localAudienceStream, persistTalkMarks, presenterStream, privateState, publicState, publicViewers, restoreTalkMarks, setPointer, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
+import { clearSavedTalkMarks, createTalk, endTalk, event, getTalk, localAudienceStream, persistTalkMarks, presenterStream, privateState, publicState, publicViewers, restoreTalkMarks, setPointer, setViewport, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
 import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type ExportOptions } from './export';
 import { presenterSession, publicSnapshot, renderDeck } from './presentation-model';
 import { hasUiAssets, readFeatureTourBundle, readLeakMonShowcaseBundle, readPublicDistAsset } from './runtime-assets';
@@ -347,7 +347,7 @@ export function privateRouter(port: number, options?: RouterOptions) {
           const talk = await createTalk(requireString(data, 'deckId'), requireString(data, 'revision'));
           return response(presenterSession(privateState(talk), publicTalkAssetBase(talk)), 201);
         }
-        const talkMatch = /^\/api\/sessions\/([a-f0-9-]+)(?:\/(events|share|pointer|stream|export|annotations))?$/.exec(path);
+        const talkMatch = /^\/api\/sessions\/([a-f0-9-]+)(?:\/(events|share|pointer|viewport|stream|export|annotations))?$/.exec(path);
         if (talkMatch) {
           const talk = getTalk(talkMatch[1]);
           if (!talkMatch[2] && request.method === 'GET') return response(presenterSession(privateState(talk), publicTalkAssetBase(talk)));
@@ -381,6 +381,11 @@ export function privateRouter(port: number, options?: RouterOptions) {
           if (talkMatch[2] === 'pointer' && request.method === 'POST') {
             const data = await body(request);
             setPointer(talk, data.pointer ?? null);
+            return response({ ok: true });
+          }
+          if (talkMatch[2] === 'viewport' && request.method === 'POST') {
+            const data = await body(request);
+            setViewport(talk, data.viewport ?? null);
             return response({ ok: true });
           }
           if (talkMatch[2] === 'stream' && request.method === 'GET') {

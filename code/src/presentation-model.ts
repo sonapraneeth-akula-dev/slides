@@ -95,6 +95,7 @@ export interface PublicState {
     blackout: boolean;
     canvas: boolean;
     laser?: { x: number; y: number } | null;
+    viewport?: { zoom: number; panX: number; panY: number } | null;
   };
 }
 
@@ -117,6 +118,7 @@ function overlay(state: PublicState): Snapshot['overlay'] {
     ...(state.overlay.canRedo ? { canRedo: true } : {}),
     mode: state.overlay.blackout ? 'blackout' : state.overlay.canvas ? 'canvas' : 'normal',
     laser: state.overlay.laser ?? null,
+    viewport: state.overlay.viewport ?? null,
   };
 }
 

@@ -7,6 +7,7 @@ import { sampleImageUrl } from './sample-image-reference';
 import { audienceProjection, playableDeck, referencedAssets, type Deck } from './deck';
 import { findEraseStrokeIndex } from './history';
 import { deleteDeckAnnotations, hasDeckAnnotations, LibraryError, loadDeckAnnotations, openDeck, saveDeckAnnotations } from './library';
+import { parseMagnifierViewport, type MagnifierViewport } from './magnifier';
 import { publicSnapshot } from './presentation-model';
 
 interface Mark { slideId: string; step: number; tool: 'pen' | 'highlight'; color: string; width: number; points: { x: number; y: number }[] }
@@ -18,7 +19,9 @@ export interface Talk {
   id: string; localKey: string; assetToken: string; deckId: string; revision: string; deck: Deck; notes: Record<string, string[]>;
   assets: Map<string, { bytes: Uint8Array<ArrayBuffer>; mime: string }>;
   slideId: string; step: number; sequence: number; started: number;
-  marks: Mark[]; undoneMarks: Mark[]; hasSavedMarks: boolean; blackout: boolean; canvas: boolean; laser: { x: number; y: number } | null;
+  marks: Mark[]; undoneMarks: Mark[]; hasSavedMarks: boolean; blackout: boolean; canvas: boolean;
+  laser: { x: number; y: number } | null;
+  viewport: MagnifierViewport | null;
   localClients: Set<{ client: SseClient; assetBase: string }>;
   presenterClients: Set<SseClient>;
   share?: {
@@ -118,7 +121,7 @@ export async function createTalk(deckId: string, revision: string): Promise<Talk
   const talk: Talk = {
     id: randomUUID(), localKey: randomBytes(32).toString('base64url'), assetToken: randomBytes(24).toString('base64url'),
     deckId, revision, deck, assets, notes: Object.fromEntries(deck.slides.map(slide => [slide.id, slide.notes])),
-    slideId: first.id, step: 0, sequence: 0, started: Date.now(), marks: [], undoneMarks: [], hasSavedMarks: savedExists, blackout: false, canvas: false, laser: null,
+    slideId: first.id, step: 0, sequence: 0, started: Date.now(), marks: [], undoneMarks: [], hasSavedMarks: savedExists, blackout: false, canvas: false, laser: null, viewport: null,
     localClients: new Set(), presenterClients: new Set(),
   };
   talks.set(talk.id, talk);
@@ -148,7 +151,7 @@ export function publicState(talk: Talk) {
     overlay: {
       marks: talk.marks.filter(mark => mark.slideId === talk.slideId && mark.step <= talk.step),
       canRedo: talk.undoneMarks.some(mark => mark.slideId === talk.slideId && mark.step <= talk.step),
-      blackout: talk.blackout, canvas: talk.canvas, laser: talk.laser,
+      blackout: talk.blackout, canvas: talk.canvas, laser: talk.laser, viewport: talk.viewport,
     },
     resources: [], mediaState: {}
   };
@@ -285,10 +288,26 @@ export function event(talk: Talk, data: Record<string, unknown>) {
   } else throw new LibraryError(400, 'Unknown presentation action');
   if (['next', 'previous', 'jump', 'parent', 'left', 'right', 'up', 'down', 'mode'].includes(String(data.action))) {
     talk.laser = null;
+    talk.viewport = null;
   }
   talk.sequence++;
   broadcastState(talk);
   return privateState(talk);
+}
+
+export function setViewport(talk: Talk, raw: unknown): void {
+  if (raw === null) {
+    talk.viewport = null;
+  } else {
+    const parsed = parseMagnifierViewport(raw);
+    if (!parsed) throw new LibraryError(400, 'Invalid viewport payload');
+    talk.viewport = parsed.zoom <= 1.001 ? null : parsed;
+  }
+  const payload = { viewport: talk.viewport };
+  for (const entry of talk.localClients) entry.client.send('viewport', payload);
+  if (talk.share) {
+    for (const client of talk.share.clients) client.send('viewport', payload);
+  }
 }
 
 export function setPointer(talk: Talk, raw: unknown): void {

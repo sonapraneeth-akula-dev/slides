@@ -1087,6 +1087,9 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 @keyframes slide-transition-push-fwd { from { transform: translateX(100%); } to { transform: translateX(0); } }
 @keyframes slide-transition-push-bwd { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 .stage-frame[data-tool="pen"], .stage-frame[data-tool="highlighter"], .stage-frame[data-tool="eraser"] { touch-action: none; cursor: crosshair; }
+.stage-frame[data-tool="zoom"] { touch-action: none; cursor: zoom-in; }
+.stage-frame[data-tool="zoom"][data-zoomed="true"] { cursor: grab; }
+.stage-frame[data-tool="zoom"][data-panning="true"] { cursor: grabbing; }
 .stage-frame > .stage { font-size: clamp(12px, 2vw, 32px); }
 .stage .slide-content:has(> .slide-markdown > .special-fence[data-kind="mermaid"]),
 .stage .slide-content > .slide-markdown:has(> .special-fence[data-kind="mermaid"]),

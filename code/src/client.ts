@@ -1,7 +1,8 @@
 import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideSpacing, setSlideTheme, setSlideTransition, setTheme, themeNames, type DocumentMetaField } from './source-edit';
 import { builtInTemplates, type DeckTemplateOption } from './templates';
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
-import { drawStage } from './stage-view';
+import { drawStage, drawViewport } from './stage-view';
+import { DEFAULT_MAGNIFIER_VIEWPORT, panMagnifier, stepMagnifierZoom, type MagnifierViewport } from './magnifier';
 import { masterSamples } from './master-samples';
 import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, transitionPresets, typographySpacingSpecs, type MetadataKey, type TypographySpacingKey } from './slide-options';
 import { preferredScrollBehavior } from './a11y';
@@ -62,10 +63,13 @@ let sharing = false;
 let shareUrl = '';
 let lastRenderedQrUrl = '';
 let shareViewers: Viewer[] = [];
-let tool: 'pen' | 'highlighter' | 'eraser' | 'laser' | null = null;
+let tool: 'pen' | 'highlighter' | 'eraser' | 'laser' | 'zoom' | null = null;
 let drawing: { points: Array<{ x: number; y: number }>; pointer: number } | null = null;
 let erasingPointerId: number | null = null;
 let lastEraseSent = 0;
+let magnifierViewport: MagnifierViewport = DEFAULT_MAGNIFIER_VIEWPORT;
+let panningZoom: { pointerId: number; lastX: number; lastY: number; moved: number } | null = null;
+let lastViewportSent = 0;
 let editorHistory: HistoryState<string> = createHistory('');
 let historyDebounce: ReturnType<typeof setTimeout> | undefined;
 let applyingHistory = false;
@@ -1661,7 +1665,17 @@ function sendPointer(pointer: { x: number; y: number } | null, force = false): v
   lastPointerSent = now;
   void request(`/api/sessions/${encodeURIComponent(session.sessionId)}/pointer`, 'POST', { pointer }).catch(() => {});
 }
-function point(event: PointerEvent): { x: number; y: number } {
+function sendViewport(viewport: MagnifierViewport | null, force = false): void {
+  if (!session || page !== 'presentation') return;
+  const active = viewport && viewport.zoom > 1.001 ? viewport : null;
+  session.snapshot.overlay.viewport = active;
+  drawViewport($('stage'), $<SVGSVGElement>('ink'), $('stage-frame'), active);
+  const now = Date.now();
+  if (!force && active !== null && now - lastViewportSent < 35) return;
+  lastViewportSent = now;
+  void request(`/api/sessions/${encodeURIComponent(session.sessionId)}/viewport`, 'POST', { viewport: active }).catch(() => {});
+}
+function point(event: PointerEvent | WheelEvent): { x: number; y: number } {
   const box = $('stage-frame').getBoundingClientRect();
   return {
     x: Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)),
@@ -1670,10 +1684,18 @@ function point(event: PointerEvent): { x: number; y: number } {
 }
 function toggleTool(value: typeof tool): void {
   const wasLaser = tool === 'laser';
+  const wasZoom = tool === 'zoom';
   tool = tool === value ? null : value;
   $('stage-frame').dataset.tool = tool || '';
   $('laser').hidden = true;
   if (wasLaser && tool !== 'laser') sendPointer(null, true);
+  if (tool === 'zoom') {
+    if (magnifierViewport.zoom <= 1.01) magnifierViewport = { zoom: 2, panX: 0.5, panY: 0.5 };
+    sendViewport(magnifierViewport, true);
+  } else if (wasZoom) {
+    magnifierViewport = DEFAULT_MAGNIFIER_VIEWPORT;
+    sendViewport(null, true);
+  }
   drawPresenter();
 }
 function presenterKeys(event: KeyboardEvent): void {
@@ -1709,6 +1731,17 @@ function presenterKeys(event: KeyboardEvent): void {
   else if (shortcut.toLowerCase() === 'h') toggleTool('highlighter');
   else if (shortcut.toLowerCase() === 'e') toggleTool('eraser');
   else if (shortcut.toLowerCase() === 'l') toggleTool('laser');
+  else if (shortcut.toLowerCase() === 'z') toggleTool('zoom');
+  else if (tool === 'zoom' && (shortcut === '+' || shortcut === '=')) {
+    magnifierViewport = stepMagnifierZoom(magnifierViewport, 0.25);
+    sendViewport(magnifierViewport, true);
+  } else if (tool === 'zoom' && shortcut === '-') {
+    magnifierViewport = stepMagnifierZoom(magnifierViewport, -0.25);
+    sendViewport(magnifierViewport, true);
+  } else if (tool === 'zoom' && shortcut === '0') {
+    magnifierViewport = DEFAULT_MAGNIFIER_VIEWPORT;
+    sendViewport(null, true);
+  }
   else if (shortcut === 'Escape') toggleTool(null);
 }
 
@@ -1978,10 +2011,23 @@ function wire(): void {
     button.addEventListener('click', () => dialog(button.dataset.close!).close());
   }
   const frame = $('stage-frame');
+  frame.addEventListener('wheel', event => {
+    if (page !== 'presentation' || tool !== 'zoom') return;
+    event.preventDefault();
+    const delta = event.deltaY < 0 ? 0.25 : -0.25;
+    magnifierViewport = stepMagnifierZoom(magnifierViewport, delta, point(event));
+    sendViewport(magnifierViewport);
+  }, { passive: false });
   frame.addEventListener('pointerdown', event => {
     if (page !== 'presentation' || event.button !== 0 || !tool || eventPending) return;
     if (tool === 'laser') return;
     event.preventDefault();
+    if (tool === 'zoom') {
+      panningZoom = { pointerId: event.pointerId, lastX: event.clientX, lastY: event.clientY, moved: 0 };
+      frame.dataset.panning = 'true';
+      frame.setPointerCapture(event.pointerId);
+      return;
+    }
     if (tool === 'eraser') {
       erasingPointerId = event.pointerId;
       frame.setPointerCapture(event.pointerId);
@@ -1994,6 +2040,21 @@ function wire(): void {
   });
   frame.addEventListener('pointermove', event => {
     if (page !== 'presentation') return;
+    if (tool === 'zoom' && panningZoom?.pointerId === event.pointerId) {
+      const box = frame.getBoundingClientRect();
+      const dx = event.clientX - panningZoom.lastX;
+      const dy = event.clientY - panningZoom.lastY;
+      panningZoom.lastX = event.clientX;
+      panningZoom.lastY = event.clientY;
+      panningZoom.moved += Math.hypot(dx, dy);
+      if (magnifierViewport.zoom > 1.01 && box.width > 0 && box.height > 0) {
+        const denomX = box.width * Math.max(0.5, magnifierViewport.zoom - 1);
+        const denomY = box.height * Math.max(0.5, magnifierViewport.zoom - 1);
+        magnifierViewport = panMagnifier(magnifierViewport, -dx / denomX, -dy / denomY);
+        sendViewport(magnifierViewport);
+      }
+      return;
+    }
     if (tool === 'laser') {
       const laser = $('laser');
       laser.hidden = false;
@@ -2013,6 +2074,17 @@ function wire(): void {
     if (tool === 'laser') sendPointer(null, true);
   });
   frame.addEventListener('pointerup', event => {
+    if (panningZoom?.pointerId === event.pointerId) {
+      const moved = panningZoom.moved;
+      panningZoom = null;
+      delete frame.dataset.panning;
+      if (moved < 5) {
+        const delta = magnifierViewport.zoom >= 3 ? -magnifierViewport.zoom : 0.75;
+        magnifierViewport = stepMagnifierZoom(magnifierViewport, delta, point(event));
+      }
+      sendViewport(magnifierViewport, true);
+      return;
+    }
     if (erasingPointerId === event.pointerId) erasingPointerId = null;
     if (!drawing || drawing.pointer !== event.pointerId) return;
     const points = drawing.points;
@@ -2025,7 +2097,7 @@ function wire(): void {
     };
     void sendEvent('stroke', { stroke });
   });
-  frame.addEventListener('pointercancel', () => { drawing = null; erasingPointerId = null; });
+  frame.addEventListener('pointercancel', () => { drawing = null; erasingPointerId = null; panningZoom = null; delete frame.dataset.panning; });
   $('local-audience').addEventListener('click', () => {
     if (!session) return;
     window.open(`/audience/?session=${encodeURIComponent(session.sessionId)}#${encodeURIComponent(session.localKey)}`, '_blank', 'noopener');

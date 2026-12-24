@@ -153,6 +153,7 @@ import '../styles.css';
             <button type="button" data-tool="highlighter" aria-pressed="false">Highlighter</button>
             <button type="button" data-tool="eraser" aria-pressed="false">Eraser</button>
             <button type="button" data-tool="laser" aria-pressed="false">Laser</button>
+            <button type="button" data-tool="zoom" aria-pressed="false" title="Magnifier zoom &amp; pan (Z)">Zoom</button>
             <label>Ink color <input id="ink-color" type="color" value="#e11d48" /></label>
             <label>Width <input id="ink-width" type="range" min="2" max="16" value="5" /></label>
             <button type="button" id="undo">Undo ink</button>
@@ -252,7 +253,7 @@ import '../styles.css';
     </dialog>
     <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title">
       <h2 id="shortcuts-title">Presenter shortcuts</h2>
-      <p>Space, Page Down: next · Page Up, Backspace: previous · Arrow keys: navigate tree · B: blackout · C: blank canvas · D: pen · H: highlighter · E: eraser · L: laser · Escape: exit tool · Ctrl/⌘+Z: undo ink · Ctrl/⌘+Y: redo ink.</p>
+      <p>Space, Page Down: next · Page Up, Backspace: previous · Arrow keys: navigate tree · B: blackout · C: blank canvas · D: pen · H: highlighter · E: eraser · L: laser · Z: zoom (+/-, wheel, drag) · Escape: exit tool · Ctrl/⌘+Z: undo ink · Ctrl/⌘+Y: redo ink.</p>
       <button type="button" data-close="shortcuts-dialog">Close</button>
     </dialog>
     <script>import '../client.ts';</script>

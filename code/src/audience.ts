@@ -1,5 +1,6 @@
+import type { MagnifierViewport } from './magnifier';
 import type { PointerPosition, Snapshot } from './render';
-import { drawPointer, drawStage, isNewSnapshot } from './stage-view';
+import { drawPointer, drawStage, drawViewport, isNewSnapshot } from './stage-view';
 import { consumeEventStream } from './sse';
 import { renderViewers, type Viewer } from './viewers';
 
@@ -96,6 +97,8 @@ async function connect(): Promise<void> {
             await applySnapshot(payload as Snapshot & { viewers?: Viewer[] });
           } else if (eventName === 'pointer' && payload && typeof payload === 'object') {
             drawPointer(laser, (payload as { pointer?: PointerPosition | null }).pointer);
+          } else if (eventName === 'viewport' && payload && typeof payload === 'object') {
+            drawViewport(view.stage, view.ink, view.frame, (payload as { viewport?: MagnifierViewport | null }).viewport);
           } else if (eventName === 'viewers' && payload && typeof payload === 'object' && viewerList) {
             renderViewers(viewerList, (payload as { viewers?: Viewer[] }).viewers ?? []);
           } else if (eventName === 'ended') {
