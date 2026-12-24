@@ -5,6 +5,7 @@ import DOMPurify from 'dompurify';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github.css';
 import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
+import { chartPointCount, formatChartPointAnnouncement, metadataAriaLabel, resolveChartThemeColors } from './a11y';
 import { parseChart, safeMermaid, type ChartData } from './fence-validation';
 import { parseSlideLink } from './slide-link';
 import { parseCellSpanDirective, parseTableFence, renderTableFenceHtml } from './table-fence';
@@ -883,8 +884,22 @@ async function renderFences(root: HTMLElement): Promise<void> {
         const annotationSvg = document.createElementNS(svgNamespace, 'svg');
         annotationSvg.setAttribute('class', 'chart-annotations');
         annotationSvg.setAttribute('aria-hidden', 'true');
-        fence.replaceChildren(canvas, annotationSvg, accessibleData);
+        const liveReadout = document.createElement('div');
+        liveReadout.className = 'sr-only chart-live';
+        liveReadout.setAttribute('aria-live', 'polite');
+        const totalPoints = chartPointCount(chart);
+        if (totalPoints > 0 && !fence.closest('[aria-hidden="true"]')) {
+          fence.tabIndex = 0;
+          fence.setAttribute('role', 'group');
+          fence.setAttribute(
+            'aria-label',
+            `${chart.type} chart (${totalPoints} data point${totalPoints === 1 ? '' : 's'}) — press Left or Right arrow to inspect values`,
+          );
+        }
+        fence.replaceChildren(canvas, annotationSvg, accessibleData, liveReadout);
         const staticExport = document.documentElement.dataset.exportStatic === 'true';
+        const isDarkStage = fence.closest<HTMLElement>('.stage')?.dataset.colorScheme === 'dark';
+        const chartColors = resolveChartThemeColors(isDarkStage);
         const [echarts, { BarChart, LineChart, PieChart, ScatterChart }, { GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent }, { CanvasRenderer, SVGRenderer }] = await Promise.all([
           import('echarts/core'),
           import('echarts/charts'),
@@ -912,8 +927,8 @@ async function renderFences(root: HTMLElement): Promise<void> {
                 return {
                   ...(ln.y !== undefined ? { yAxis: ln.y } : { xAxis: ln.x }),
                   name: ln.label ?? '',
-                  lineStyle: { color: ln.color || '#64748b', type: ln.style || 'dashed', width: 1.5 },
-                  label: ln.label ? { show: true, formatter: ln.label, fontSize: baseFs, fontWeight: 700, color: ln.color || '#475569', position: ln.y !== undefined ? hPos : 'end' } : { show: false },
+                  lineStyle: { color: ln.color || chartColors.axisLine, type: ln.style || 'dashed', width: 1.5 },
+                  label: ln.label ? { show: true, formatter: ln.label, fontSize: baseFs, fontWeight: 700, color: ln.color || chartColors.muted, position: ln.y !== undefined ? hPos : 'end' } : { show: false },
                 };
               })
             : undefined;
@@ -923,8 +938,8 @@ async function renderFences(root: HTMLElement): Promise<void> {
                   ...(zn.xMin !== undefined ? { xAxis: zn.xMin } : {}),
                   ...(zn.yMin !== undefined ? { yAxis: zn.yMin } : {}),
                   name: zn.label ?? '',
-                  itemStyle: { color: zn.color || '#64748b', opacity: 0.1 },
-                  label: zn.label ? { show: true, position: 'inside', fontSize: baseFs, fontWeight: 600, color: '#475569' } : { show: false },
+                  itemStyle: { color: zn.color || chartColors.axisLine, opacity: 0.1 },
+                  label: zn.label ? { show: true, position: 'inside', fontSize: baseFs, fontWeight: 600, color: chartColors.muted } : { show: false },
                 },
                 {
                   ...(zn.xMax !== undefined ? { xAxis: zn.xMax } : {}),
@@ -936,7 +951,7 @@ async function renderFences(root: HTMLElement): Promise<void> {
           instance.setOption({
             animation: !staticExport && !matchMedia('(prefers-reduced-motion: reduce)').matches,
             tooltip: { trigger: round ? 'item' : 'axis', renderMode: 'richText' },
-            legend: { show: showLegend, top: 0, itemWidth: 12, itemHeight: 7, itemGap: 8, textStyle: { fontSize: baseFs, fontWeight: 600, color: '#1e293b' } },
+            legend: { show: showLegend, top: 0, itemWidth: 12, itemHeight: 7, itemGap: 8, textStyle: { fontSize: baseFs, fontWeight: 600, color: chartColors.text } },
             grid: { left: chart.y ? '8%' : '5%', right: '4%', bottom: chart.x ? '14%' : '8%', top: showLegend ? '20%' : '10%', containLabel: true },
             xAxis: round ? undefined : {
               type: chart.type === 'scatter' ? 'value' : 'category',
@@ -944,23 +959,23 @@ async function renderFences(root: HTMLElement): Promise<void> {
               name: chart.x,
               nameLocation: chart.x ? 'middle' : undefined,
               nameGap: chart.x ? Math.round(baseFs * 2.1) : undefined,
-              nameTextStyle: { fontSize: baseFs, fontWeight: 700, color: '#0f172a' },
-              axisLine: { lineStyle: { color: '#94a3b8' } },
+              nameTextStyle: { fontSize: baseFs, fontWeight: 700, color: chartColors.text },
+              axisLine: { lineStyle: { color: chartColors.axisLine } },
               axisTick: { show: false },
-              axisLabel: { fontSize: baseFs * 0.96, fontWeight: 600, color: '#1e293b', interval: chart.labels.length <= 10 ? 0 : 'auto', lineHeight: Math.round(baseFs * 1.2) },
+              axisLabel: { fontSize: baseFs * 0.96, fontWeight: 600, color: chartColors.text, interval: chart.labels.length <= 10 ? 0 : 'auto', lineHeight: Math.round(baseFs * 1.2) },
             },
             yAxis: round ? undefined : {
               type: 'value',
               name: chart.y,
               nameLocation: chart.y ? 'middle' : undefined,
               nameGap: chart.y ? Math.round(baseFs * 3.2) : undefined,
-              nameTextStyle: { fontSize: baseFs, fontWeight: 700, color: '#0f172a' },
+              nameTextStyle: { fontSize: baseFs, fontWeight: 700, color: chartColors.text },
               max: chart.yMax,
               splitNumber: 4,
-              axisLine: { show: true, lineStyle: { color: '#cbd5e1' } },
-              axisTick: { show: true, lineStyle: { color: '#cbd5e1' } },
-              splitLine: { show: true, lineStyle: { color: '#e2e8f0' } },
-              axisLabel: { fontSize: baseFs * 0.96, color: '#475569', formatter: suffix && !chart.y ? `{value}${suffix}` : undefined },
+              axisLine: { show: true, lineStyle: { color: chartColors.axisLine } },
+              axisTick: { show: true, lineStyle: { color: chartColors.axisLine } },
+              splitLine: { show: true, lineStyle: { color: chartColors.splitLine } },
+              axisLabel: { fontSize: baseFs * 0.96, color: chartColors.muted, formatter: suffix && !chart.y ? `{value}${suffix}` : undefined },
             },
             series: chart.series.map((item, sIdx) => ({
               name: item.name,
@@ -975,7 +990,7 @@ async function renderFences(root: HTMLElement): Promise<void> {
                 : undefined,
               areaStyle: chart.type === 'area' || item.area ? { opacity: 0.16 } : undefined,
               label: chart.showValues && chart.type === 'bar'
-                ? { show: true, position: 'top', fontSize: baseFs * 0.94, fontWeight: 700, color: '#0f172a', formatter: `{c}${suffix}` }
+                ? { show: true, position: 'top', fontSize: baseFs * 0.94, fontWeight: 700, color: chartColors.text, formatter: `{c}${suffix}` }
                 : undefined,
               center: round ? ['50%', '55%'] : undefined,
               radius: chart.type === 'donut' ? ['36%', '60%'] : chart.type === 'pie' ? '60%' : undefined,
@@ -997,6 +1012,37 @@ async function renderFences(root: HTMLElement): Promise<void> {
             })),
           });
           drawChartAnnotations(annotationSvg, canvas, instance, chart, overlayId);
+          if (totalPoints > 0 && fence.tabIndex === 0) {
+            let focusedPoint = -1;
+            const inspectPoint = (nextIdx: number): void => {
+              focusedPoint = (nextIdx + totalPoints) % totalPoints;
+              liveReadout.textContent = formatChartPointAnnouncement(chart, focusedPoint);
+              try { instance.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: focusedPoint }); } catch { /* ignore */ }
+            };
+            fence.addEventListener('focus', () => { if (focusedPoint < 0) inspectPoint(0); });
+            fence.addEventListener('blur', () => {
+              try { instance.dispatchAction({ type: 'hideTip' }); } catch { /* ignore */ }
+            });
+            fence.addEventListener('keydown', ev => {
+              if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                inspectPoint(focusedPoint < 0 ? 0 : focusedPoint + 1);
+              } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                inspectPoint(focusedPoint <= 0 ? totalPoints - 1 : focusedPoint - 1);
+              } else if (ev.key === 'Home') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                inspectPoint(0);
+              } else if (ev.key === 'End') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                inspectPoint(totalPoints - 1);
+              }
+            });
+          }
         } catch (error) {
           instance.dispose();
           throw error;
@@ -1226,6 +1272,8 @@ export async function renderStage(host: HTMLElement, stage: Stage, slide: Slide 
     const element = document.createElement('span');
     element.className = 'slide-meta';
     element.dataset.position = position;
+    element.setAttribute('role', 'note');
+    element.setAttribute('aria-label', metadataAriaLabel(String(kind)));
     element.textContent = value;
     host.append(element);
   }

@@ -4,6 +4,7 @@ import { markdown, overlayMode, renderStage, themePresets, type Deck, type Docum
 import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
 import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, type MetadataKey } from './slide-options';
+import { preferredScrollBehavior } from './a11y';
 import { validFontFamily } from './font-family';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
@@ -431,7 +432,10 @@ function selectSlide(id: string): void {
   updateEditor();
   scrollSourceToSlide(id);
   const card = [...document.querySelectorAll<HTMLElement>('.preview-card')].find(item => item.dataset.slideId === id);
-  card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  card?.scrollIntoView({
+    block: 'nearest',
+    behavior: preferredScrollBehavior(matchMedia('(prefers-reduced-motion: reduce)').matches),
+  });
 }
 
 function sectionName(slide: Slide): string {
@@ -1560,6 +1564,16 @@ function wire(): void {
   $<HTMLSelectElement>('library-sort').addEventListener('change', event => {
     librarySort = (event.currentTarget as HTMLSelectElement).value as LibrarySort;
     renderLibrary();
+  });
+  $('skip-to-main').addEventListener('click', event => {
+    event.preventDefault();
+    const target = page === 'presentation' ? $('stage-frame')
+      : page === 'editor' ? ($('master-pane').hidden ? (view === 'preview' ? $('preview') : sourceInput) : $('settings-fields'))
+      : $<HTMLInputElement>('deck-name');
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && !target.hasAttribute('tabindex')) {
+      target.tabIndex = -1;
+    }
+    target.focus();
   });
   $('home').addEventListener('click', event => {
     event.preventDefault();

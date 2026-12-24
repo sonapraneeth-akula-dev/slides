@@ -87,7 +87,10 @@ const viewerControlScript = `(() => {
     const targetIdx = slides.findIndex(el => el.getAttribute('data-slide-id') === targetId);
     if (targetIdx < 0) return;
     if (single) { index = targetIdx; update(); }
-    else slides[targetIdx].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else slides[targetIdx].scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start',
+    });
   });
   document.addEventListener('keydown', ev => {
     if (!single || ev.altKey || ev.ctrlKey || ev.metaKey) return;

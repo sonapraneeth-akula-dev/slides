@@ -44,6 +44,9 @@ a.slide-jump-link { text-decoration: underline dashed; text-underline-offset: 3p
 a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: not-allowed; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.skip-link { position: fixed; z-index: 50; top: 8px; left: 8px; padding: 6px 12px; border: 2px solid #173e87; background: #fff; color: #152c54; font-weight: 700; text-decoration: none; transform: translateY(-200%); }
+.skip-link:focus-visible { transform: translateY(0); }
+.special-fence[data-kind="chart"]:focus-visible { outline: 3px solid var(--slide-accent, #3468d2); outline-offset: 4px; }
 .primary { color: #fff; background: #2354ad; border-color: #2354ad; }
 .primary:hover:not(:disabled) { background: #173e87; }
 .danger { color: #fff; background: #c42536; border-color: #c42536; }

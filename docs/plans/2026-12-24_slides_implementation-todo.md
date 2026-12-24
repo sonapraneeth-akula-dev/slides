@@ -21,7 +21,7 @@
 - [x] **A-11 (`#25` · M · High) — Local `woff2` Font Asset Bundling & Embedding**: Allow `assets/fonts/*.woff2` font declarations in `slides.master`, serving them over loopback/LAN and base64-embedding `@font-face` rules in HTML/PDF exports (`sample-image-reference.ts`, `deck.ts`, `session.ts`, `export.ts`, `render.ts`).
 - [x] **A-12 (`#41` · M · High) — Rich Presentation Tables & CSV Table Fences**: Support GFM column alignment, compact/bordered/striped `<Table>` wrapper attributes, cell/row span tokens, and ` ```table ` inline CSV rendering (`render.ts`, `deck.ts`, `lint.ts`, `styles.css`).
 - [x] **A-13 (`#70` · M · Med-High) — Persistent Session Annotations Sidecar**: Allow saving and reloading per-slide/per-step ink strokes in a `<deck>.annotations.json` sidecar across presentation sessions alongside annotated PDF/HTML export (`library.ts`, `session.ts`, `host.ts`, `index.astro`, `client.ts`).
-- [ ] **A-14 (`#76` · M · High) — WCAG 2.2 AA Accessibility Enhancements**: Enforce `prefers-reduced-motion`, keyboard-focusable chart data points/tables, explicit ARIA slide landmark reading order, and automated contrast/a11y verification tests (`render.ts`, `stage-view.ts`, `styles.css`, `tests/`).
+- [x] **A-14 (`#76` · M · High) — WCAG 2.2 AA Accessibility Enhancements**: Enforce `prefers-reduced-motion`, keyboard-focusable chart data points/tables, explicit ARIA slide landmark reading order, and automated contrast/a11y verification tests (`render.ts`, `stage-view.ts`, `styles.css`, `tests/`).
 
 ### Bounded Partial Local Enhancements (Optional Safe Subset of Section 6.2)
 
