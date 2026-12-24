@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { publicAssetPath } from './asset-path';
 import { compileDeck } from './deck';
-import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, featureToursRoot, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, openDeck, removeDeck, renameDeck, saveDeck } from './library';
+import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, featureToursRoot, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
 import { checkAssetAtDirectory, lintDeck } from './lint';
 import { createTalk, endTalk, event, getTalk, localAudienceStream, presenterStream, privateState, publicState, publicViewers, setPointer, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
 import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type RevealExportMode } from './export';
@@ -188,21 +188,6 @@ function creationName(input: string): { title: string; filename: string } {
   return { title, filename: `${title.replace(/ +/g, '-')}${extension ?? '.mdx'}` };
 }
 
-function starter(title: string): string {
-  return `---
-slides:
-  formatVersion: 1
-  title: ${JSON.stringify(title)}
-  master:
-    theme: signal
----
-::slide{id="welcome"}
-# Welcome
-
-Edit this slide in Markdown.
-`;
-}
-
 async function libraryWithAssets() {
   return (await listDecks()).map(entry => entry.cover
     ? { ...entry, cover: { ...entry.cover, assetBase: editorAssetBase(entry.id) } }
@@ -244,11 +229,12 @@ export function privateRouter(port: number, options?: RouterOptions) {
               throw new LibraryError(403, 'Launch ticket required or expired');
             }
           }
-          const library = await libraryWithAssets();
+          const [library, templates] = await Promise.all([libraryWithAssets(), listTemplates()]);
           await ensureSampleImage();
           return response({
             token: ownerToken,
             library,
+            templates,
             interfaces: shareOptions(),
             devMode: process.env.SLIDES_DEV_MODE === '1',
             ...(includeInitialDeck && options?.initialDeckId ? { initialDeckId: options.initialDeckId } : {}),
@@ -283,13 +269,18 @@ export function privateRouter(port: number, options?: RouterOptions) {
           return response({ ...publicSnapshot(publicState(talk), publicTalkAssetBase(talk)), viewers: publicViewers(talk) });
         }
         if (request.headers.get('X-Slides-Token') !== ownerToken) throw new LibraryError(403, 'Owner token required');
-        if (path === '/api/library' && request.method === 'GET') return response({ library: await libraryWithAssets() });
+        if (path === '/api/library' && request.method === 'GET') {
+          const [library, templates] = await Promise.all([libraryWithAssets(), listTemplates()]);
+          return response({ library, templates });
+        }
         if (path === '/api/library' && request.method === 'POST') {
           const data = await body(request);
           if (data.action === 'create') {
             const { title, filename } = creationName(requireString(data, 'name'));
-            const created = await createDeck(filename, starter(title));
-            return response({ library: await libraryWithAssets(), id: created.id }, 201);
+            const templateId = data.template === undefined ? undefined : requireString(data, 'template');
+            const content = await resolveStarterContent(templateId, title);
+            const created = await createDeck(filename, content);
+            return response({ library: await libraryWithAssets(), templates: await listTemplates(), id: created.id }, 201);
           }
           if (data.action === 'demo') {
             if (data.demo !== undefined && data.demo !== 'feature-tour' && data.demo !== 'leakmon') {

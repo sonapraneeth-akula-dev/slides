@@ -237,6 +237,7 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .sample-viewer { min-width: 0; }
 .sample-viewer > h3 { margin: 0 0 6px; }
 .sample-viewer > .layout-type { margin-bottom: 10px; }
+.insert-sample-btn { margin-top: 10px; }
 .sample-list { display: grid; max-height: min(75dvh, 720px); overflow: auto; border-top: 1px solid #dbe1e9; }
 .sample-list button { width: 100%; min-height: 28px; padding: 4px 8px; text-align: left; border: 0; border-bottom: 1px solid #dbe1e9; border-radius: 0; background: transparent; font-size: 13px; }
 .sample-list button[aria-current="true"] { background: #e9f0fe; color: #153c86; font-weight: 700; }
@@ -1323,7 +1324,7 @@ dialog input, dialog select { display: block; width: 100%; margin-top: 5px; }
   #app:has(> #editor-page:not([hidden]), > #presentation-page:not([hidden])) .topbar { padding-inline: 12px; }
   .library-page { padding: 20px 16px 48px; }
   .library-start .actions { flex-wrap: wrap; }
-  .library-start .actions input, .library-start .actions button { width: 100%; }
+  .library-start .actions input, .library-start .actions select, .library-start .actions button { width: 100%; }
   .section-heading { flex-wrap: wrap; gap: 4px 12px; }
   .editor-page { display: flex; flex-direction: column; height: auto; min-height: calc(100dvh - 54px); }
   .outline { max-height: 195px; padding: 8px 10px; border-right: 0; border-bottom: 1px solid #dbe1e9; }

@@ -1,4 +1,5 @@
-import { clearTheme, deleteSlide, duplicateSlide, editableLines, findSlideOffset, hasUniqueSlideIds, insertSlide, layouts, moveSlide, propagateSlideIdChange, replacePlainLine, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { clearTheme, deleteSlide, duplicateSlide, editableLines, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replacePlainLine, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { builtInTemplates, type DeckTemplateOption } from './templates';
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
@@ -17,7 +18,7 @@ type LibraryEntry = {
 type Diagnostic = { severity: string; message: string; code?: string; sourceSpan?: { start?: number; end?: number }; slideId?: string };
 type DeckResponse = { text: string; revision: string; deck: Deck | null; diagnostics: Diagnostic[] };
 type SessionResponse = { sessionId: string; localKey: string; hasMarks?: boolean; snapshot: Snapshot; notes: Record<string, string> };
-type BootstrapResponse = { token: string; library: LibraryEntry[]; devMode: boolean; interfaces: string[]; initialDeckId?: string };
+type BootstrapResponse = { token: string; library: LibraryEntry[]; templates?: DeckTemplateOption[]; devMode: boolean; interfaces: string[]; initialDeckId?: string };
 type Page = 'library' | 'editor' | 'presentation';
 type View = 'source' | 'split' | 'preview';
 
@@ -1149,7 +1150,23 @@ function openSettings(): void {
     layout.textContent = optionLabel(slide.layout);
     const surface = document.createElement('div');
     surface.className = 'stage';
-    viewer.replaceChildren(title, layout, surface);
+    const insertBtn = document.createElement('button');
+    insertBtn.type = 'button';
+    insertBtn.id = 'insert-sample';
+    insertBtn.className = 'insert-sample-btn';
+    insertBtn.textContent = 'Insert sample into deck';
+    insertBtn.disabled = !canEditPreview();
+    insertBtn.addEventListener('click', () => {
+      try {
+        const added = insertSampleSlide(sourceInput.value, slide, selected || undefined);
+        setView(view);
+        selected = added.id;
+        editSource(added.text);
+        scrollSourceToOffset(added.start);
+        notify(`Inserted "${sampleTitle}" slide.`);
+      } catch (error) { errorNotice(error); }
+    });
+    viewer.replaceChildren(title, layout, surface, insertBtn);
     buttons.forEach((button, position) => button.setAttribute('aria-current', String(position === index)));
     void renderStage(surface, stage, slide, 0).catch(errorNotice);
   };
@@ -1414,8 +1431,16 @@ function presenterKeys(event: KeyboardEvent): void {
   else if (shortcut === 'Escape') toggleTool(null);
 }
 
+function populateTemplates(options: readonly DeckTemplateOption[] = builtInTemplates): void {
+  const select = $<HTMLSelectElement>('deck-template');
+  const current = select.value || 'blank';
+  select.replaceChildren(...options.map(item => new Option(item.label, item.id)));
+  if ([...select.options].some(opt => opt.value === current)) select.value = current;
+}
+
 function wire(): void {
   $<HTMLSelectElement>('theme').replaceChildren(...themeNames.map(name => new Option(optionLabel(name), name)));
+  populateTemplates();
   $('create').addEventListener('click', () => {
     const name = $<HTMLInputElement>('deck-name').value.trim();
     if (!name) { notify('Enter a deck name.'); return; }
@@ -1423,7 +1448,8 @@ function wire(): void {
       notify('Deck filenames must end in .md or .mdx.');
       return;
     }
-    void libraryAction({ action: 'create', name });
+    const template = $<HTMLSelectElement>('deck-template').value || 'blank';
+    void libraryAction({ action: 'create', name, template });
   });
   $('open-demo').addEventListener('click', () => void libraryAction({ action: 'demo' }));
   $('open-leakmon-demo').addEventListener('click', () => void libraryAction({ action: 'demo', demo: 'leakmon' }));
@@ -1454,8 +1480,8 @@ function wire(): void {
     deckId = '';
     lastRenamableSource = '';
     show('library');
-    void request<{ library: LibraryEntry[] }>('/api/library')
-      .then(res => { library = res.library; renderLibrary(); })
+    void request<{ library: LibraryEntry[]; templates?: DeckTemplateOption[] }>('/api/library')
+      .then(res => { library = res.library; if (res.templates) populateTemplates(res.templates); renderLibrary(); })
       .catch(() => {});
     updateSaveButton();
     text('page-title', '');
@@ -1812,6 +1838,7 @@ async function init(): Promise<void> {
     const response = await loadBootstrap();
     token = response.token;
     library = response.library;
+    if (response.templates) populateTemplates(response.templates);
     $('dev-mode').hidden = response.devMode !== true;
     const hosts = $<HTMLSelectElement>('share-host');
     hosts.replaceChildren(...(response.interfaces ?? []).map(address => new Option(address, address)));

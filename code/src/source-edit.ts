@@ -353,6 +353,32 @@ export function addSlide(source: string, parent?: string, after?: string): strin
   return insertSlide(source, parent, after).text;
 }
 
+export interface SampleSlideInput {
+  readonly layout: string;
+  readonly body: string;
+  readonly slots?: Readonly<Record<string, string>>;
+}
+
+export function insertSampleSlide(source: string, sample: SampleSlideInput, after?: string): { text: string; id: string; start: number } {
+  if (!layouts.includes(sample.layout as typeof layouts[number])) {
+    throw new Error(`Unknown sample layout: ${sample.layout}`);
+  }
+  const inserted = insertSlide(source, undefined, after);
+  const newline: '\n' | '\r\n' = source.includes('\r\n') ? '\r\n' : '\n';
+  const layoutAttr = sample.layout === 'title-content' ? '' : ` layout="${sample.layout}"`;
+  const parts: string[] = [`::slide{id="${inserted.id}"${layoutAttr}}`];
+  if (sample.body.trim()) {
+    parts.push('', sample.body.replace(/\r?\n/g, newline));
+  }
+  for (const [slotName, slotContent] of Object.entries(sample.slots ?? {})) {
+    parts.push('', `:::slot{name="${slotName}"}`, slotContent.replace(/\r?\n/g, newline), ':::');
+  }
+  const replacement = `${parts.join(newline)}${newline}${newline}`;
+  const placeholder = `::slide{id="${inserted.id}"}${newline}${newline}## New slide${newline}${newline}`;
+  const text = inserted.text.replace(placeholder, replacement);
+  return { text, id: inserted.id, start: inserted.start };
+}
+
 interface ParsedSlideGraph {
   readonly newline: '\n' | '\r\n';
   readonly preamble: string;

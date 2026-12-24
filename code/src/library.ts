@@ -6,6 +6,8 @@ import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } fr
 import { compileDeck, playableDeck, type DocumentMeta } from './deck';
 import { renderDeck } from './presentation-model';
 import type { Slide as RenderedSlide } from './render';
+import { setDeckTitle } from './source-edit';
+import { builtInTemplates, isBuiltInTemplateId, renderStarterTemplate, type DeckTemplateOption } from './templates';
 
 export interface DeckCoverPreview {
   readonly title: string;
@@ -21,6 +23,7 @@ const overriddenRoot = process.env.SLIDES_LIBRARY !== undefined;
 export const libraryRoot = resolve(process.env.SLIDES_LIBRARY ?? defaultLibraryRoot);
 export const presentationsRoot = overriddenRoot ? join(libraryRoot, 'presentations') : join(homedir(), 'Presentations');
 export const featureToursRoot = join(libraryRoot, 'feature-tours');
+export const templatesRoot = join(libraryRoot, 'templates');
 const locks = new Map<string, Promise<unknown>>();
 const indexPath = join(libraryRoot, '.slides-library.json');
 type Catalog = { entries: Record<string, string>; hidden: string[] };
@@ -304,6 +307,63 @@ export async function deckDirectory(id: string): Promise<string> {
 export async function openDeck(id: string) {
   const { text, revision } = await read(id);
   return { id, text, revision, ...compileDeck(text, await filenameTitle(id)) };
+}
+
+export async function listTemplates(customDir = templatesRoot): Promise<DeckTemplateOption[]> {
+  const custom: DeckTemplateOption[] = [];
+  try {
+    await mkdir(customDir, { recursive: true });
+    if (!(await hasSymlink(customDir))) {
+      for (const entry of await readdir(customDir, { withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        const ext = entry.name.slice(entry.name.lastIndexOf('.')).toLowerCase();
+        if (!extensions.has(ext)) continue;
+        const fullPath = join(customDir, entry.name);
+        if (await hasSymlink(fullPath)) continue;
+        const info = await stat(fullPath);
+        if (!info.isFile() || info.size > 2_000_000) continue;
+        const baseLabel = entry.name.replace(/\.(md|mdx)$/i, '');
+        custom.push({ id: `custom:${entry.name}`, label: `${baseLabel} (custom)`, kind: 'custom' });
+      }
+    }
+  } catch { /* ignore unavailable custom templates folder */ }
+  custom.sort((a, b) => a.label.localeCompare(b.label));
+  return [...builtInTemplates, ...custom];
+}
+
+export async function resolveStarterContent(
+  templateId: string | undefined,
+  title: string,
+  customDir = templatesRoot,
+): Promise<string> {
+  if (!templateId || templateId === 'blank') {
+    return renderStarterTemplate('blank', title);
+  }
+  if (isBuiltInTemplateId(templateId)) {
+    return renderStarterTemplate(templateId, title);
+  }
+  if (!templateId.startsWith('custom:')) {
+    throw new LibraryError(400, `Unknown template: ${templateId}`);
+  }
+  const filename = templateId.slice('custom:'.length);
+  if (!filename || filename.includes('/') || filename.includes('\\') || filename.includes('..') ||
+      !extensions.has(filename.slice(filename.lastIndexOf('.')).toLowerCase())) {
+    throw new LibraryError(400, 'Invalid custom template name');
+  }
+  const fullPath = resolve(customDir, filename);
+  if (!within(resolve(customDir), fullPath)) throw new LibraryError(403, 'Template path outside templates directory');
+  let fileStat;
+  try { fileStat = await stat(fullPath); }
+  catch { throw new LibraryError(404, `Template not found: ${filename}`); }
+  if (!fileStat.isFile() || await hasSymlink(fullPath)) throw new LibraryError(403, 'Template must be a regular file');
+  if (fileStat.size > 2_000_000) throw new LibraryError(400, 'Template exceeds 2 MB');
+  const raw = await readFile(fullPath, 'utf8');
+  let titled: string;
+  try { titled = setDeckTitle(raw, title); }
+  catch { titled = `---\nslides:\n  formatVersion: 1\n  title: ${JSON.stringify(title)}\n---\n\n${raw}`; }
+  const compiled = compileDeck(titled, title);
+  if (!compiled.deck) throw new LibraryError(422, 'Custom template has syntax diagnostics', compiled.diagnostics);
+  return titled;
 }
 
 export async function listDecks() {
