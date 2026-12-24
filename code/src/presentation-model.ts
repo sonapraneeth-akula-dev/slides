@@ -25,7 +25,8 @@ function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 
 
 export function renderDeck(source: SourceDeck, assetBase?: string): Deck {
   return {
-    schemaVersion: 1, title: source.title, theme: String(source.master.theme ?? 'signal'),
+    schemaVersion: 1, title: source.title, ...(source.docMeta ? { docMeta: source.docMeta } : {}),
+    theme: String(source.master.theme ?? 'signal'),
     master: source.master, slides: source.slides.map(slide),
     order: source.slides.map(slide => slide.id),
     ...(assetBase ? { assetBase } : {}),

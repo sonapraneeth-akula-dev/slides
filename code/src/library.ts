@@ -3,7 +3,7 @@ import { copyFile, link, lstat, mkdir, open, readFile, readdir, realpath, rename
 import { constants } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
-import { compileDeck } from './deck';
+import { compileDeck, type DocumentMeta } from './deck';
 
 const extensions = new Set(['.md', '.mdx']);
 export const defaultLibraryRoot = join(homedir(), '.slides');
@@ -322,20 +322,36 @@ export async function listDecks() {
       value.entries[id] = path;
       registered.add(path);
     }
-    const decks: { id: string; name: string; title: string; path: string; missing: boolean; kind: 'tour' | 'presentation' }[] = [];
+    const decks: {
+      id: string; name: string; title: string; path: string; missing: boolean;
+      kind: 'tour' | 'presentation'; docMeta?: DocumentMeta;
+    }[] = [];
     for (const [id, path] of Object.entries(value.entries)) {
       if (value.hidden.includes(id)) continue;
       let missing = false;
+      let size = 0;
       try {
         const file = await stat(path);
         missing = !file.isFile();
+        size = file.size;
       } catch (error) {
         if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR'].includes(String(error.code))) missing = true;
         else throw error;
       }
       const name = basename(path);
-      decks.push({ id, name, title: name.replace(/\.(md|mdx)$/i, ''), path, missing,
-        kind: within(featureToursRoot, path) ? 'tour' : 'presentation' });
+      const fallbackTitle = name.replace(/\.(md|mdx)$/i, '');
+      let docMeta: DocumentMeta | undefined;
+      if (!missing && size <= 2_000_000) {
+        try {
+          const text = await readFile(path, 'utf8');
+          docMeta = compileDeck(text, fallbackTitle).deck?.docMeta;
+        } catch { /* unreadable or broken deck still lists safely */ }
+      }
+      decks.push({
+        id, name, title: fallbackTitle, path, missing,
+        kind: within(featureToursRoot, path) ? 'tour' : 'presentation',
+        ...(docMeta ? { docMeta } : {}),
+      });
     }
     return decks.sort((a, b) => a.name.localeCompare(b.name));
   });

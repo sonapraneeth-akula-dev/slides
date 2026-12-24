@@ -161,6 +161,54 @@ export function setMaster(source: string, field: string, value?: MasterValue): s
   return changeMapping(source, 'master', field, value);
 }
 
+export type DocumentMetaField = 'author' | 'date' | 'description' | 'tags';
+
+export function setDocumentMeta(source: string, field: DocumentMetaField, value?: string | readonly string[]): string {
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  const normalized = source.replace(/\r\n/g, '\n');
+  const front = frontMatter(source);
+  const lines = front.value.split('\n');
+  const slidesIndex = lines.findIndex(line => /^slides:\s*$/.test(line));
+  if (slidesIndex < 0) throw new Error('Cannot change metadata: expected a slides: front matter section.');
+  let serialized: string | undefined;
+  if (field === 'tags') {
+    const rawTags = Array.isArray(value)
+      ? value
+      : typeof value === 'string'
+        ? value.split(',')
+        : [];
+    const cleaned = rawTags.map(tag => String(tag).trim()).filter(Boolean);
+    if (cleaned.length > 12 || cleaned.some(tag => tag.length > 40 || /[\r\n]/.test(tag))) {
+      throw new Error('Enter up to 12 tags of 1–40 characters each.');
+    }
+    serialized = cleaned.length ? `[${cleaned.map(tag => JSON.stringify(tag)).join(', ')}]` : undefined;
+  } else if (typeof value === 'string' && value.trim()) {
+    const trimmed = value.trim();
+    const limit = field === 'description' ? 300 : field === 'date' ? 40 : 120;
+    if (trimmed.length > limit || /[\r\n]/.test(trimmed)) {
+      throw new Error(`${field} must be single-line text up to ${limit} characters.`);
+    }
+    serialized = JSON.stringify(trimmed);
+  }
+  const pattern = new RegExp(`^  ${field}:`);
+  const existing = lines.findIndex(line => pattern.test(line));
+  if (existing >= 0) {
+    let end = existing + 1;
+    while (end < lines.length && lines[end].startsWith('    - ')) end++;
+    if (serialized === undefined) lines.splice(existing, end - existing);
+    else lines.splice(existing, end - existing, `  ${field}: ${serialized}`);
+  } else if (serialized !== undefined) {
+    const titleIdx = lines.findIndex(line => /^  title:/.test(line));
+    lines.splice((titleIdx >= 0 ? titleIdx : slidesIndex) + 1, 0, `  ${field}: ${serialized}`);
+  } else {
+    return source;
+  }
+  const result = front.end === 0
+    ? `---\n${lines.join('\n')}\n---\n\n${normalized}`
+    : `${normalized.slice(0, front.start)}${lines.join('\n')}${normalized.slice(front.end)}`;
+  return result.replace(/\n/g, newline);
+}
+
 export function setDeckTitle(source: string, title: string): string {
   if (!title.trim() || title.length > 120 || /[\r\n]/.test(title)) throw new Error('Enter a title of 1–120 characters on one line.');
   const newline = source.includes('\r\n') ? '\r\n' : '\n';

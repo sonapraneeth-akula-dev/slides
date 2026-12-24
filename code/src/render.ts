@@ -7,10 +7,10 @@ import 'highlight.js/styles/github.css';
 import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { parseChart, safeMermaid, type ChartData } from './fence-validation';
 import { parseSlideLink } from './slide-link';
-import { isDarkTheme, metadataPositions, themePresets as builtInThemePresets } from './slide-options';
+import { isDarkTheme, metadataPositions, themePresets as builtInThemePresets, type DocumentMeta } from './slide-options';
 import { defaultMonoFontStack, defaultSansFontStack, validFontFamily } from './font-family';
 
-export { parseChart, safeMermaid, type ChartData };
+export { parseChart, safeMermaid, type ChartData, type DocumentMeta };
 
 export interface Slide {
   id: string;
@@ -33,6 +33,7 @@ export interface Slide {
 
 export interface Stage {
   title: string;
+  docMeta?: DocumentMeta;
   theme: string;
   master: Record<string, unknown>;
   slides: Slide[];

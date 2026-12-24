@@ -137,6 +137,10 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .deck-card { min-width: 0; padding: 20px; border: 1px solid #dae2ed; border-radius: 0; background: #fff; }
 .deck-card h3 { margin-top: 0; overflow-wrap: anywhere; }
 .deck-path { overflow-wrap: anywhere; font-size: 13px; }
+.deck-meta { margin: 4px 0 0; color: #475569; font-size: 13px; font-weight: 500; }
+.deck-description { margin: 4px 0 0; color: #334155; font-size: 13px; }
+.deck-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.deck-tag { padding: 1px 7px; border: 1px solid #cbd5e1; background: #f1f5f9; color: #1e293b; font-size: 11px; }
 .warning-text { color: #9a4c07; }
 .editor-page { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: calc(100dvh - 54px); min-height: 500px; }
 .editor-page[data-outline="collapsed"] { grid-template-columns: minmax(0, 1fr); }

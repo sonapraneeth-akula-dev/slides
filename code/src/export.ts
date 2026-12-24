@@ -165,6 +165,7 @@ function buildFrames(sourceDeck: SourceDeck, assetMap: Record<string, string>, s
   const rendered = renderDeck(sourceDeck);
   const stage = {
     title: rendered.title,
+    ...(rendered.docMeta ? { docMeta: rendered.docMeta } : {}),
     theme: rendered.theme,
     master: rendered.master,
     slides: rendered.slides,
@@ -189,9 +190,20 @@ function buildFrames(sourceDeck: SourceDeck, assetMap: Record<string, string>, s
 
 const inlineFaviconHref = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="8" y="4" width="22" height="16" fill="#3468d2"/><rect x="2" y="11" width="22" height="16" fill="#ffffff" stroke="#1d4aa0" stroke-width="2"/><rect x="6" y="15" width="11" height="2.6" fill="#152c54"/><rect x="6" y="20" width="8" height="2.2" fill="#3468d2"/><circle cx="18.8" cy="20.8" r="2.5" fill="#e6695f"/></svg>')}`;
 
+function renderDocMetaHtml(docMeta?: SourceDeck['docMeta']): string {
+  if (!docMeta) return '';
+  const tags: string[] = [];
+  if (docMeta.author) tags.push(`  <meta name="author" content="${escapeHtml(docMeta.author)}" />`);
+  if (docMeta.description) tags.push(`  <meta name="description" content="${escapeHtml(docMeta.description)}" />`);
+  if (docMeta.date) tags.push(`  <meta name="dcterms.date" content="${escapeHtml(docMeta.date)}" />`);
+  if (docMeta.tags?.length) tags.push(`  <meta name="keywords" content="${escapeHtml(docMeta.tags.join(', '))}" />`);
+  return tags.length ? `\n${tags.join('\n')}` : '';
+}
+
 function bootstrapRenderHtml(title: string, css: string, playerJs: string, data: ExportDocumentData, includeToolbar = false): string {
   const safeJson = JSON.stringify(data).replace(/</g, '\\u003c');
   const safeJs = playerJs.replace(/<\/script/gi, '<\\/script');
+  const metaHtml = renderDocMetaHtml(data.stage.docMeta);
   const toolbar = includeToolbar
     ? `<header class="export-toolbar"><strong>${escapeHtml(title)}</strong><span id="export-counter"></span><button type="button" id="export-prev">Previous</button><button type="button" id="export-next">Next</button><button type="button" id="export-mode">Continuous view</button></header>`
     : '';
@@ -200,7 +212,7 @@ function bootstrapRenderHtml(title: string, css: string, playerJs: string, data:
 <html lang="en" data-export-static="true">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />${metaHtml}
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
   <link rel="icon" type="image/svg+xml" href="${inlineFaviconHref}" />
   <title>${escapeHtml(title)}</title>
@@ -216,12 +228,13 @@ function bootstrapRenderHtml(title: string, css: string, playerJs: string, data:
 </html>`;
 }
 
-function wrapStaticHtml(title: string, css: string, renderedInnerHtml: string): string {
+function wrapStaticHtml(title: string, css: string, renderedInnerHtml: string, docMeta?: SourceDeck['docMeta']): string {
+  const metaHtml = renderDocMetaHtml(docMeta);
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />${metaHtml}
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
   <link rel="icon" type="image/svg+xml" href="${inlineFaviconHref}" />
   <title>${escapeHtml(title)}</title>
@@ -347,7 +360,7 @@ async function renderArtifact(data: ExportDocumentData, format: ExportFormat, an
       return { bytes: new Uint8Array(pdfBuffer), mime: 'application/pdf', filename };
     }
     const staticInnerHtml = await page.locator('#export-deck').innerHTML();
-    const html = wrapStaticHtml(data.stage.title, css, staticInnerHtml);
+    const html = wrapStaticHtml(data.stage.title, css, staticInnerHtml, data.stage.docMeta);
     return { bytes: new Uint8Array(Buffer.from(html, 'utf8')), mime: 'text/html; charset=utf-8', filename };
   } finally {
     await browser.close();

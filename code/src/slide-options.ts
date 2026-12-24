@@ -44,3 +44,10 @@ export const metadataPositions = [
 ] as const;
 export type MetadataKey = `metadata${typeof metadataPositions[number]}`;
 export const metadataValues = ['none', 'slideNumber', 'deckTitle', 'slideTitle', 'footer', 'logo'] as const;
+
+export interface DocumentMeta {
+  readonly author?: string;
+  readonly date?: string;
+  readonly description?: string;
+  readonly tags?: readonly string[];
+}

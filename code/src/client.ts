@@ -1,5 +1,5 @@
-import { clearTheme, editableLines, findSlideOffset, hasUniqueSlideIds, insertSlide, layouts, propagateSlideIdChange, replacePlainLine, setDeckTitle, setLayout, setMaster, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames } from './source-edit';
-import { markdown, overlayMode, renderStage, themePresets, type Deck, type Slide, type Snapshot, type Stage, type Stroke } from './render';
+import { clearTheme, editableLines, findSlideOffset, hasUniqueSlideIds, insertSlide, layouts, propagateSlideIdChange, replacePlainLine, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
 import { metadataPositions, metadataValues, type MetadataKey } from './slide-options';
@@ -8,7 +8,7 @@ import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, reset
 import { consumeEventStream } from './sse';
 import { renderViewers, type Viewer } from './viewers';
 
-type LibraryEntry = { id: string; name: string; path: string; kind: 'tour' | 'presentation'; missing?: boolean };
+type LibraryEntry = { id: string; name: string; title?: string; path: string; kind: 'tour' | 'presentation'; missing?: boolean; docMeta?: DocumentMeta };
 type Diagnostic = { severity: string; message: string; code?: string; sourceSpan?: { start?: number; end?: number }; slideId?: string };
 type DeckResponse = { text: string; revision: string; deck: Deck | null; diagnostics: Diagnostic[] };
 type SessionResponse = { sessionId: string; localKey: string; hasMarks?: boolean; snapshot: Snapshot; notes: Record<string, string> };
@@ -202,7 +202,34 @@ function renderLibrary(): void {
       } catch (error) { errorNotice(error); }
     });
     actions.append(open, remove);
-    card.append(title, path);
+    card.append(title);
+    if (entry.docMeta) {
+      const bylineParts = [entry.docMeta.author, entry.docMeta.date].filter(Boolean);
+      if (bylineParts.length) {
+        const byline = document.createElement('p');
+        byline.className = 'deck-meta';
+        byline.textContent = bylineParts.join(' · ');
+        card.append(byline);
+      }
+      if (entry.docMeta.description) {
+        const desc = document.createElement('p');
+        desc.className = 'deck-description';
+        desc.textContent = entry.docMeta.description;
+        card.append(desc);
+      }
+      if (entry.docMeta.tags?.length) {
+        const tagRow = document.createElement('div');
+        tagRow.className = 'deck-tags';
+        for (const tag of entry.docMeta.tags) {
+          const pill = document.createElement('span');
+          pill.className = 'deck-tag';
+          pill.textContent = tag;
+          tagRow.append(pill);
+        }
+        card.append(tagRow);
+      }
+    }
+    card.append(path);
     if (entry.missing) {
       const missing = document.createElement('p');
       missing.className = 'warning-text';
@@ -770,7 +797,7 @@ function scheduleSave(): void {
   saveTimer = setTimeout(() => { if (page === 'editor' && !conflicted) void save(); }, 1500);
 }
 
-const masterSections = ['Theme', 'Heading', 'Body', 'Code', 'Placements', 'Margins', 'Padding'] as const;
+const masterSections = ['Theme', 'Heading', 'Body', 'Code', 'Placements', 'Margins', 'Padding', 'Document'] as const;
 let selectedMasterSample = 4;
 type MasterField = {
   section: typeof masterSections[number]; name: string; label: string;
@@ -918,6 +945,28 @@ function openSettings(): void {
   }
   fontPicker.append(browseFonts, fontStatus);
   sections.get('Heading')!.append(fontPicker);
+  const docMeta = compiled?.docMeta;
+  const docFields: ReadonlyArray<{ field: DocumentMetaField; label: string; placeholder: string; current: string }> = [
+    { field: 'author', label: 'Author', placeholder: 'Presenter or team', current: docMeta?.author ?? '' },
+    { field: 'date', label: 'Date', placeholder: 'YYYY-MM-DD', current: docMeta?.date ?? '' },
+    { field: 'description', label: 'Description', placeholder: 'Short deck summary', current: docMeta?.description ?? '' },
+    { field: 'tags', label: 'Tags', placeholder: 'comma, separated, tags', current: docMeta?.tags?.join(', ') ?? '' },
+  ];
+  for (const item of docFields) {
+    const label = document.createElement('label');
+    label.textContent = item.label;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = item.placeholder;
+    input.value = item.current;
+    input.addEventListener('change', () => {
+      try {
+        editSource(setDocumentMeta(sourceInput.value, item.field, input.value || undefined));
+      } catch (error) { errorNotice(error); }
+    });
+    label.append(input);
+    sections.get('Document')!.append(label);
+  }
   const preview = $('master-preview');
   preview.replaceChildren();
   const heading = document.createElement('h2');

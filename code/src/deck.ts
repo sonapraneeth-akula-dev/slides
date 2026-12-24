@@ -1,9 +1,9 @@
 import YAML from 'yaml';
-import { layouts, metadataPositions, metadataValues, themeNames } from './slide-options';
+import { layouts, metadataPositions, metadataValues, themeNames, type DocumentMeta } from './slide-options';
 import { validFontFamily } from './font-family';
 import { parseAssetReference, sampleImageReference } from './sample-image-reference';
 
-export { layouts };
+export { layouts, type DocumentMeta };
 export type Layout = typeof layouts[number];
 export interface Diagnostic { line: number; column: number; message: string }
 export interface SlideItem { text: string; line: number; step: number; slot: string }
@@ -12,7 +12,7 @@ export interface Slide {
   layout: Layout; section?: string; hideTitle?: boolean; theme?: string; eyebrow?: string; subtitle?: string; accentBar?: string;
   metadata: Record<string, string>; items: SlideItem[]; notes: string[]; reveals: number;
 }
-export interface Deck { title: string; master: Record<string, unknown>; slides: Slide[] }
+export interface Deck { title: string; docMeta?: DocumentMeta; master: Record<string, unknown>; slides: Slide[] }
 export interface Compilation { deck: Deck | null; diagnostics: Diagnostic[] }
 
 const attr = /^([a-zA-Z][\w-]*)="([^"]*)"$/;
@@ -85,6 +85,31 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
   if (config !== undefined && !record(config)) fail(2, 'slides must be a mapping');
   if (options.formatVersion !== undefined && options.formatVersion !== 1) fail(2, 'Only formatVersion 1 is supported');
   if (options.title !== undefined && typeof options.title !== 'string') fail(2, 'slides.title must be text');
+  if (options.author !== undefined && (typeof options.author !== 'string' || options.author.length > 120 || /[\r\n]/.test(options.author))) {
+    fail(2, 'slides.author must be single-line text up to 120 characters');
+  }
+  const rawDate = options.date instanceof Date && !Number.isNaN(options.date.getTime())
+    ? options.date.toISOString().slice(0, 10)
+    : options.date;
+  if (rawDate !== undefined && (typeof rawDate !== 'string' || rawDate.length > 40 || /[\r\n]/.test(rawDate))) {
+    fail(2, 'slides.date must be single-line text up to 40 characters');
+  }
+  if (options.description !== undefined && (typeof options.description !== 'string' || options.description.length > 300 || /[\r\n]/.test(options.description))) {
+    fail(2, 'slides.description must be single-line text up to 300 characters');
+  }
+  if (options.tags !== undefined && (!Array.isArray(options.tags) || options.tags.length > 12 ||
+      !options.tags.every(tag => typeof tag === 'string' && tag.trim().length >= 1 && tag.trim().length <= 40 && !/[\r\n]/.test(tag)))) {
+    fail(2, 'slides.tags must be up to 12 strings of 1–40 characters');
+  }
+  const parsedDocMeta: DocumentMeta = {
+    ...(typeof options.author === 'string' && options.author.trim() ? { author: options.author.trim() } : {}),
+    ...(typeof rawDate === 'string' && rawDate.trim() ? { date: rawDate.trim() } : {}),
+    ...(typeof options.description === 'string' && options.description.trim() ? { description: options.description.trim() } : {}),
+    ...(Array.isArray(options.tags) && options.tags.length
+      ? { tags: options.tags.filter((tag): tag is string => typeof tag === 'string').map(tag => tag.trim()).filter(Boolean) }
+      : {}),
+  };
+  const hasDocMeta = Object.keys(parsedDocMeta).length > 0;
   const master = record(options.master) ? options.master : {};
   if (options.master !== undefined && !record(options.master)) fail(2, 'slides.master must be a mapping');
   const theme = master.theme ?? 'signal';
@@ -268,6 +293,7 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
     deck: diagnostics.length ? null : {
       title: typeof options.title === 'string' && options.title.trim() && options.title !== 'Untitled presentation'
         ? options.title : filenameTitle || slides[0]?.title || 'Untitled deck',
+      ...(hasDocMeta ? { docMeta: parsedDocMeta } : {}),
       master: { ...effectiveMaster, theme }, slides: ordered
     },
     diagnostics
