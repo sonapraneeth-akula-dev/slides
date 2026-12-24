@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type DocumentMeta, type TransitionPreset, type TypographySpacingKey } from './slide-options';
+import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, revealEffects, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type DocumentMeta, type RevealEffect, type TransitionPreset, type TypographySpacingKey } from './slide-options';
 import { validFontFamily } from './font-family';
 import { parseChartLinkedAsset } from './fence-validation';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
@@ -16,6 +16,7 @@ export interface Slide {
   lineHeight?: number; paragraphGap?: number; letterSpacing?: number;
   eyebrow?: string; subtitle?: string; accentBar?: string;
   metadata: Record<string, string>; items: SlideItem[]; notes: string[]; reveals: number;
+  revealEffects?: Record<number, RevealEffect>;
 }
 export interface Deck { title: string; docMeta?: DocumentMeta; master: Record<string, unknown>; slides: Slide[] }
 export interface Compilation { deck: Deck | null; diagnostics: Diagnostic[] }
@@ -292,7 +293,11 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       const attrs = match && attributes(match[2] ?? '');
       if (!current || !match || !attrs ||
           (match[1] === 'notes' && Object.keys(attrs).length !== 0) ||
-          (match[1] === 'reveal' && (Object.keys(attrs).join() !== 'step' || !/^[1-9]\d*$/.test(attrs.step))) ||
+          (match[1] === 'reveal' && (
+            !attrs.step || !/^[1-9]\d*$/.test(attrs.step) ||
+            Object.keys(attrs).some(k => k !== 'step' && k !== 'effect') ||
+            (attrs.effect !== undefined && !revealEffects.includes(attrs.effect as RevealEffect))
+          )) ||
           (match[1] === 'slot' && (Object.keys(attrs).join() !== 'name' || !slideId.test(attrs.name)))) {
         fail(line, 'Invalid container directive');
         continue;
@@ -300,7 +305,13 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       container = match[1] as typeof container;
       step = container === 'reveal' ? Number(attrs.step) : 0;
       slot = container === 'slot' ? attrs.name : '';
-      if (container === 'reveal') current.reveals = Math.max(current.reveals, step);
+      if (container === 'reveal') {
+        current.reveals = Math.max(current.reveals, step);
+        if (attrs.effect && attrs.effect !== 'none') {
+          current.revealEffects ??= {};
+          current.revealEffects[step] = attrs.effect as RevealEffect;
+        }
+      }
       continue;
     }
     if (!current) {
@@ -409,6 +420,7 @@ export function audienceProjection(deck: Deck, slideId: string, step: number) {
       ...(slide.eyebrow ? { eyebrow: slide.eyebrow } : {}),
       ...(slide.subtitle ? { subtitle: slide.subtitle } : {}),
       ...(slide.accentBar ? { accentBar: slide.accentBar } : {}),
+      ...(slide.revealEffects ? { revealEffects: slide.revealEffects } : {}),
       items: slide.items.filter(item => item.step <= step).map(({ text, step, slot }) => ({ text, step, slot }))
     },
     total: deck.slides.length, step

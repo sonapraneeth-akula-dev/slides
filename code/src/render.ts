@@ -41,6 +41,7 @@ export interface Slide {
   metadata?: Record<string, string>;
   body: string;
   reveals: string[];
+  revealEffects?: Record<number, string>;
   slots: Record<string, string>;
   notes?: string;
 }
@@ -199,14 +200,20 @@ md.block.ruler.before('fence', 'flow_arrow', (state, start, _end, silent) => {
   if (!attrs.from || !attrs.to || !/^[A-Za-z][\w-]*$/.test(attrs.from) || !/^[A-Za-z][\w-]*$/.test(attrs.to)) return false;
   if (silent) return true;
   const token = state.push('flow_arrow', 'span', 0);
-  token.meta = { from: attrs.from, to: attrs.to, style: attrs.style === 'dashed' ? 'dashed' : 'solid' };
+  token.meta = {
+    from: attrs.from,
+    to: attrs.to,
+    style: attrs.style === 'dashed' ? 'dashed' : 'solid',
+    animate: attrs.animate === 'draw' ? 'draw' : '',
+  };
   token.map = [start, start + 1];
   state.line = start + 1;
   return true;
 }, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
 md.renderer.rules.flow_arrow = (tokens, index) => {
-  const { from, to, style } = tokens[index].meta as { from: string; to: string; style: string };
-  return `<span class="flow-arrow-spec" data-from="${escapeHtml(from)}" data-to="${escapeHtml(to)}" data-style="${escapeHtml(style)}" hidden></span>`;
+  const { from, to, style, animate } = tokens[index].meta as { from: string; to: string; style: string; animate?: string };
+  const animAttr = animate === 'draw' ? ' data-animate="draw"' : '';
+  return `<span class="flow-arrow-spec" data-from="${escapeHtml(from)}" data-to="${escapeHtml(to)}" data-style="${escapeHtml(style)}"${animAttr} hidden></span>`;
 };
 md.block.ruler.before('fence', 'component', (state, start, end, silent) => {
   const lineText = (line: number) => state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]).trim();
@@ -329,7 +336,8 @@ md.renderer.rules.component_open = (tokens, index) => {
     const layoutAttr = meta.layout === 'rows' ? ' data-layout="rows"' : '';
     const variantAttr = ['plain', 'compact'].includes(meta.variant) ? ` data-variant="${meta.variant}"` : '';
     const toneAttr = ['blue', 'teal'].includes(meta.tone) ? ` data-tone="${meta.tone}"` : '';
-    return `<div class="flow-board"${layoutAttr}${variantAttr}${toneAttr}><div class="flow-lanes">`;
+    const animAttr = meta.animate === 'draw' ? ' data-animate="draw"' : '';
+    return `<div class="flow-board"${layoutAttr}${variantAttr}${toneAttr}${animAttr}><div class="flow-lanes">`;
   }
   if (name === 'Lane') {
     const toneAttr = cardTones.has(meta.tone) && meta.tone !== 'dark' ? ` data-tone="${meta.tone}"` : '';
@@ -650,6 +658,12 @@ function drawFlowArrows(board: HTMLElement, boardId: number): void {
     path.setAttribute('stroke', style === 'dashed' ? 'var(--slide-muted)' : 'var(--flow-arrow, var(--slide-accent))');
     path.setAttribute('stroke-width', '1.6');
     if (style === 'dashed') path.setAttribute('stroke-dasharray', '4 3');
+    else if ((spec.dataset.animate === 'draw' || board.dataset.animate === 'draw') &&
+             document.documentElement.dataset.exportStatic !== 'true') {
+      const length = Math.max(12, Math.ceil(Math.hypot(x2 - x1, y2 - y1)));
+      path.setAttribute('class', 'flow-arrow-draw');
+      path.style.setProperty('--arrow-len', String(length));
+    }
     path.setAttribute('marker-end', `url(#flow-head-${style}-${boardId})`);
     svg.append(path);
   }
@@ -1238,6 +1252,10 @@ export async function renderStage(host: HTMLElement, stage: Stage, slide: Slide 
       if (index >= step) break;
       const element = markdown(reveal, stage.assetBase, stage.assetMap);
       element.classList.add('slide-reveal');
+      const stepNum = index + 1;
+      const effect = slide.revealEffects?.[stepNum];
+      if (effect && effect !== 'none') element.dataset.revealEffect = effect;
+      if (stepNum === step) element.dataset.revealCurrent = 'true';
       content.append(element);
     }
     host.append(content);

@@ -9,6 +9,9 @@ export type BackgroundStyle = typeof backgroundStyles[number];
 export const transitionPresets = ['none', 'fade', 'slide', 'push', 'cut'] as const;
 export type TransitionPreset = typeof transitionPresets[number];
 
+export const revealEffects = ['none', 'fade-up', 'scale', 'highlight'] as const;
+export type RevealEffect = typeof revealEffects[number];
+
 export function resolveTransition(slideTransition: unknown, masterTransition?: unknown): TransitionPreset {
   if (typeof slideTransition === 'string' && transitionPresets.includes(slideTransition as TransitionPreset)) {
     return slideTransition as TransitionPreset;

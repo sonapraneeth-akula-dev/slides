@@ -5,7 +5,7 @@ function content(items: SlideItem[], step: number, slot = ''): string {
   return items.filter(item => item.step === step && item.slot === slot).map(item => item.text).join('\n').trim();
 }
 
-function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 'items' | 'reveals' | 'metadata'> & { section?: string; title?: string; hideTitle?: boolean; hidden?: boolean; theme?: string; background?: string; backgroundImage?: string; backgroundScrim?: number; transition?: string; lineHeight?: number; paragraphGap?: number; letterSpacing?: number; eyebrow?: string; subtitle?: string; accentBar?: string }): Slide {
+function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 'items' | 'reveals' | 'metadata'> & { section?: string; title?: string; hideTitle?: boolean; hidden?: boolean; theme?: string; background?: string; backgroundImage?: string; backgroundScrim?: number; transition?: string; lineHeight?: number; paragraphGap?: number; letterSpacing?: number; eyebrow?: string; subtitle?: string; accentBar?: string; revealEffects?: Record<number, string> }): Slide {
   const slots: Record<string, string> = {};
   for (const item of source.items) if (item.slot) slots[item.slot] = content(source.items, 0, item.slot);
   return {
@@ -25,6 +25,7 @@ function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 
     ...(source.eyebrow ? { eyebrow: source.eyebrow } : {}),
     ...(source.subtitle ? { subtitle: source.subtitle } : {}),
     ...(source.accentBar ? { accentBar: source.accentBar } : {}),
+    ...(source.revealEffects ? { revealEffects: source.revealEffects } : {}),
     body: content(source.items, 0),
     slots,
     reveals: Array.from({ length: source.reveals }, (_, index) => content(source.items, index + 1)),
@@ -86,6 +87,7 @@ export interface PublicState {
       eyebrow?: string;
       subtitle?: string;
       accentBar?: string;
+      revealEffects?: Record<number, string>;
       items: Array<Pick<SlideItem, 'text' | 'step' | 'slot'>>;
     };
   };
