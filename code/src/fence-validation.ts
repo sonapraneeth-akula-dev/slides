@@ -27,12 +27,29 @@ export interface ChartAnnotation {
   dy?: number;
 }
 
+export const chartTypes = [
+  'line', 'bar', 'stacked-bar', 'combo', 'area', 'scatter', 'pie', 'donut',
+  'histogram', 'boxplot', 'heatmap', 'waterfall', 'funnel', 'radar', 'treemap',
+] as const;
+
+export type ChartType = typeof chartTypes[number];
+
+export type ChartPointValue =
+  | number
+  | null
+  | [number, number]
+  | [number, number, number]
+  | [number, number, number, number, number];
+
 export interface ChartSeries {
   name: string;
-  data: Array<number | null | [number, number]>;
+  data: ChartPointValue[];
   color?: string;
   style?: 'solid' | 'dashed' | 'dotted';
   area?: boolean;
+  stack?: boolean | string;
+  chartType?: 'bar' | 'line' | 'area';
+  yAxisIndex?: 0 | 1;
   connectNulls?: boolean;
   symbolSize?: number;
   pointColors?: Array<string | null>;
@@ -40,13 +57,21 @@ export interface ChartSeries {
 }
 
 export interface ChartData {
-  type: 'line' | 'bar' | 'area' | 'scatter' | 'pie' | 'donut';
+  type: ChartType;
   labels: string[];
+  yLabels?: string[];
   series: ChartSeries[];
   unit?: string;
   x?: string;
   y?: string;
+  y2?: string;
   yMax?: number;
+  y2Max?: number;
+  bins?: number;
+  stack?: boolean;
+  totals?: boolean[];
+  parents?: Array<string | null>;
+  radarMax?: number | number[];
   showValues?: boolean;
   valueSuffix?: string;
   lines?: ChartLine[];
@@ -71,55 +96,164 @@ function finiteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+export function computeHistogramBins(values: readonly number[], requestedBins = 6): { labels: string[]; counts: number[] } {
+  const binCount = Math.max(2, Math.min(30, Math.floor(requestedBins)));
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  if (min === max) {
+    return { labels: [`${min}`], counts: [values.length] };
+  }
+  const step = (max - min) / binCount;
+  const counts = Array.from({ length: binCount }, () => 0);
+  const fmt = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, ''));
+  const labels = Array.from({ length: binCount }, (_, idx) => `${fmt(min + idx * step)}–${fmt(min + (idx + 1) * step)}`);
+  for (const val of values) {
+    const idx = Math.min(binCount - 1, Math.max(0, Math.floor((val - min) / step)));
+    counts[idx]++;
+  }
+  return { labels, counts };
+}
+
 export function parseChart(source: string): ChartData {
   if (source.length > 20000) throw new Error('Chart exceeds size limit.');
   const input: unknown = JSON.parse(source);
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Chart must be an object.');
-  const chart = input as Record<string, unknown>;
-  const allowed = ['type', 'labels', 'series', 'unit', 'x', 'y', 'yMax', 'showValues', 'valueSuffix', 'lines', 'zones', 'annotations'];
+  const chart = { ...(input as Record<string, unknown>) };
+  const allowed = [
+    'type', 'labels', 'yLabels', 'series', 'unit', 'x', 'y', 'y2', 'yMax', 'y2Max',
+    'bins', 'stack', 'totals', 'parents', 'radarMax', 'showValues', 'valueSuffix', 'lines', 'zones', 'annotations',
+  ];
   if (Object.keys(chart).some(key => !allowed.includes(key))) throw new Error('Unsupported chart option.');
-  if (!['line', 'bar', 'area', 'scatter', 'pie', 'donut'].includes(String(chart.type))) {
+  if (!chartTypes.includes(String(chart.type) as ChartType)) {
     throw new Error('Unsupported chart type.');
   }
-  const type = chart.type as ChartData['type'];
-  const labels = chart.labels;
+  const type = chart.type as ChartType;
+  const rawLabels = chart.labels;
   const series = chart.series;
-  if (!Array.isArray(labels) || labels.length > 120 ||
-    !labels.every(label => typeof label === 'string' && label.length <= 100)) {
+  if (!Array.isArray(rawLabels) || rawLabels.length > 120 ||
+    !rawLabels.every((label): label is string => typeof label === 'string' && label.length <= 100)) {
     throw new Error('Chart labels must be short text (up to 120).');
   }
-  if (!Array.isArray(series) || !series.length || series.length > 4) throw new Error('Chart needs 1–4 series.');
-  const allowedSeriesKeys = new Set(['name', 'data', 'color', 'style', 'area', 'connectNulls', 'symbolSize', 'pointColors', 'ghostPoints']);
+  let labels: string[] = rawLabels;
+  const singleSeriesTypes = new Set<ChartType>(['heatmap', 'waterfall', 'funnel', 'treemap']);
+  const maxSeries = singleSeriesTypes.has(type) ? 1 : 6;
+  if (!Array.isArray(series) || !series.length || series.length > maxSeries) {
+    throw new Error(`Chart needs 1–${maxSeries} series.`);
+  }
+  if (type === 'heatmap') {
+    if (!Array.isArray(chart.yLabels) || !chart.yLabels.length || chart.yLabels.length > 60 ||
+        !chart.yLabels.every(label => typeof label === 'string' && label.length <= 100)) {
+      throw new Error('Heatmap requires yLabels (1–60 short strings).');
+    }
+  } else if (chart.yLabels !== undefined) {
+    throw new Error('yLabels is only supported for heatmap charts.');
+  }
+  if (chart.bins !== undefined && (type !== 'histogram' || !Number.isInteger(chart.bins) || Number(chart.bins) < 2 || Number(chart.bins) > 30)) {
+    throw new Error('Chart bins must be an integer between 2 and 30 for histogram charts.');
+  }
+  if (chart.stack !== undefined && typeof chart.stack !== 'boolean') {
+    throw new Error('Chart stack must be boolean.');
+  }
+  const allowedSeriesKeys = new Set([
+    'name', 'data', 'color', 'style', 'area', 'stack', 'chartType', 'yAxisIndex',
+    'connectNulls', 'symbolSize', 'pointColors', 'ghostPoints',
+  ]);
+  const maxDataLen = type === 'heatmap' || (type === 'histogram' && labels.length === 0) ? 500 : 120;
   if (!series.every(item => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
     const s = item as Record<string, unknown>;
     if (Object.keys(s).some(key => !allowedSeriesKeys.has(key))) return false;
-    if (typeof s.name !== 'string' || s.name.length > 100 || !Array.isArray(s.data) || s.data.length > 120) return false;
+    if (typeof s.name !== 'string' || s.name.length > 100 || !Array.isArray(s.data) || !s.data.length || s.data.length > maxDataLen) return false;
     if (s.color !== undefined && (typeof s.color !== 'string' || !hexColor.test(s.color))) return false;
     if (s.style !== undefined && !lineStyles.has(String(s.style))) return false;
     if (s.area !== undefined && typeof s.area !== 'boolean') return false;
+    if (s.stack !== undefined && typeof s.stack !== 'boolean' && (typeof s.stack !== 'string' || !s.stack.trim() || s.stack.length > 40)) return false;
+    if (s.chartType !== undefined && !['bar', 'line', 'area'].includes(String(s.chartType))) return false;
+    if (s.yAxisIndex !== undefined && s.yAxisIndex !== 0 && s.yAxisIndex !== 1) return false;
     if (s.connectNulls !== undefined && typeof s.connectNulls !== 'boolean') return false;
     if (s.symbolSize !== undefined && (!finiteNumber(s.symbolSize) || s.symbolSize < 0 || s.symbolSize > 24)) return false;
     if (s.pointColors !== undefined && (!Array.isArray(s.pointColors) || s.pointColors.length !== s.data.length ||
         !s.pointColors.every(c => c === null || (typeof c === 'string' && hexColor.test(c))))) return false;
     if (s.ghostPoints !== undefined && (!Array.isArray(s.ghostPoints) || s.ghostPoints.length !== s.data.length ||
         !s.ghostPoints.every(g => typeof g === 'boolean'))) return false;
-    return type === 'scatter'
-      ? s.data.every((point: unknown) => Array.isArray(point) && point.length === 2 && point.every(finiteNumber))
-      : s.data.some(finiteNumber) && s.data.every((v: unknown) => v === null || finiteNumber(v));
+    if (type === 'scatter') {
+      return s.data.every((point: unknown) => Array.isArray(point) && point.length === 2 && point.every(finiteNumber));
+    }
+    if (type === 'boxplot') {
+      return s.data.every((pt: unknown) =>
+        Array.isArray(pt) && pt.length === 5 && pt.every(finiteNumber) &&
+        pt[0] <= pt[1] && pt[1] <= pt[2] && pt[2] <= pt[3] && pt[3] <= pt[4],
+      );
+    }
+    if (type === 'heatmap') {
+      const yLen = (chart.yLabels as string[]).length;
+      return labels.length > 0 && s.data.every((pt: unknown) =>
+        Array.isArray(pt) && pt.length === 3 &&
+        Number.isInteger(pt[0]) && pt[0] >= 0 && pt[0] < labels.length &&
+        Number.isInteger(pt[1]) && pt[1] >= 0 && pt[1] < yLen &&
+        finiteNumber(pt[2]),
+      );
+    }
+    if (type === 'histogram' && labels.length === 0) {
+      return s.data.length >= 2 && s.data.every(finiteNumber);
+    }
+    if (type === 'waterfall' || type === 'radar') {
+      return s.data.every(finiteNumber);
+    }
+    if (type === 'funnel' || type === 'treemap') {
+      return s.data.every((v: unknown) => finiteNumber(v) && v >= 0);
+    }
+    return s.data.some(finiteNumber) && s.data.every((v: unknown) => v === null || finiteNumber(v));
   })) {
     throw new Error('Chart series must contain valid numbers and styling options.');
   }
-  if (type !== 'scatter' && series.some(item => item.data.length !== labels.length)) {
+  let normalizedSeries = series as ChartSeries[];
+  if (type === 'histogram' && labels.length === 0) {
+    if (normalizedSeries.length !== 1) throw new Error('Raw-sample histogram requires a single series.');
+    const binned = computeHistogramBins(normalizedSeries[0].data as number[], typeof chart.bins === 'number' ? chart.bins : 6);
+    labels = binned.labels;
+    normalizedSeries = [{ ...normalizedSeries[0], data: binned.counts }];
+    chart.labels = labels;
+    chart.series = normalizedSeries;
+  }
+  if (type === 'radar' && (labels.length < 3 || labels.length > 16)) {
+    throw new Error('Radar chart requires 3–16 indicator labels.');
+  }
+  if (type === 'waterfall' && labels.length < 2) {
+    throw new Error('Waterfall chart requires at least 2 labels.');
+  }
+  if (type !== 'scatter' && type !== 'heatmap' && normalizedSeries.some(item => item.data.length !== labels.length)) {
     throw new Error('Each series must match the label count.');
   }
-  for (const key of ['unit', 'x', 'y'] as const) {
+  if (chart.totals !== undefined) {
+    if (type !== 'waterfall' || !Array.isArray(chart.totals) || chart.totals.length !== labels.length ||
+        !chart.totals.every(t => typeof t === 'boolean')) {
+      throw new Error('Waterfall totals must be a boolean array matching labels.');
+    }
+  }
+  if (chart.parents !== undefined) {
+    if (type !== 'treemap' || !Array.isArray(chart.parents) || chart.parents.length !== labels.length ||
+        !chart.parents.every(p => p === null || (typeof p === 'string' && p.trim().length <= 60))) {
+      throw new Error('Treemap parents must match labels length with string or null entries.');
+    }
+  }
+  if (chart.radarMax !== undefined) {
+    const okScalar = finiteNumber(chart.radarMax) && chart.radarMax > 0;
+    const okArray = Array.isArray(chart.radarMax) && chart.radarMax.length === labels.length &&
+      chart.radarMax.every(v => finiteNumber(v) && v > 0);
+    if (type !== 'radar' || (!okScalar && !okArray)) {
+      throw new Error('Radar radarMax must be a positive number or positive array matching labels.');
+    }
+  }
+  for (const key of ['unit', 'x', 'y', 'y2'] as const) {
     if (chart[key] !== undefined && (typeof chart[key] !== 'string' || chart[key].length > 100)) {
       throw new Error(`Chart ${key} must be short text.`);
     }
   }
-  if (chart.yMax !== undefined && (!finiteNumber(chart.yMax) || chart.yMax <= 0)) {
-    throw new Error('Chart yMax must be a positive number.');
+  for (const maxKey of ['yMax', 'y2Max'] as const) {
+    if (chart[maxKey] !== undefined && (!finiteNumber(chart[maxKey]) || Number(chart[maxKey]) <= 0)) {
+      throw new Error(`Chart ${maxKey} must be a positive number.`);
+    }
   }
   if (chart.showValues !== undefined && typeof chart.showValues !== 'boolean') {
     throw new Error('Chart showValues must be boolean.');

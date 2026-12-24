@@ -26,7 +26,7 @@ export function resolveChartThemeColors(isDark: boolean): ChartThemeColors {
 }
 
 export function chartPointCount(chart: ChartData): number {
-  if (chart.type === 'scatter') {
+  if (chart.type === 'scatter' || chart.type === 'heatmap') {
     return Math.max(0, ...chart.series.map(series => series.data.length));
   }
   return chart.labels.length;
@@ -38,6 +38,14 @@ export function formatChartPointAnnouncement(chart: ChartData, index: number): s
     return '';
   }
   const suffix = chart.valueSuffix ?? (chart.unit ? ` ${chart.unit}` : '');
+  if (chart.type === 'heatmap') {
+    const pt = chart.series[0]?.data[index];
+    if (Array.isArray(pt) && pt.length === 3) {
+      const xLabel = chart.labels[pt[0]] ?? String(pt[0]);
+      const yLabel = chart.yLabels?.[pt[1]] ?? String(pt[1]);
+      return `${index + 1} of ${total}, ${xLabel} × ${yLabel} — ${pt[2]}${suffix}`;
+    }
+  }
   const label = chart.labels[index] ?? `Point ${index + 1}`;
   const readings = chart.series.map(series => {
     const raw = series.data[index];
@@ -45,7 +53,10 @@ export function formatChartPointAnnouncement(chart: ChartData, index: number): s
       return `${series.name}: no value`;
     }
     if (Array.isArray(raw)) {
-      return `${series.name}: (${raw[0]}, ${raw[1]})`;
+      if (raw.length === 5) {
+        return `${series.name}: min ${raw[0]}, Q1 ${raw[1]}, median ${raw[2]}, Q3 ${raw[3]}, max ${raw[4]}`;
+      }
+      return `${series.name}: (${raw.join(', ')})`;
     }
     return `${series.name}: ${raw}${suffix}`;
   });
