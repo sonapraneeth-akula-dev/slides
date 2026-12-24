@@ -112,6 +112,7 @@ import '../styles.css';
               <div class="pane-heading">
                 <strong>Source</strong>
                 <span id="source-file"></span>
+                <button type="button" id="open-import-slides" class="pane-icon-button" aria-label="Import slides from another deck" title="Reuse / import slides from another deck">Import</button>
                 <button type="button" id="toggle-find" class="pane-icon-button" aria-label="Find and replace in source" aria-pressed="false" title="Find and replace (Ctrl+F / Ctrl+H)">Find</button>
                 <button type="button" id="toggle-spellcheck" class="pane-icon-button" aria-label="Toggle prose spellcheck" aria-pressed="false" title="Toggle prose spellcheck">Spellcheck</button>
                 <button type="button" id="show-preview" class="pane-icon-button" aria-label="Show slide preview" title="Show slide preview beside source (Ctrl+\)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16"/><path d="M15 4v16m-3-6-3-2 3-2"/></svg>Show preview</button>
@@ -273,6 +274,20 @@ import '../styles.css';
         <button type="button" id="end-export-html" hidden>Export annotated HTML</button>
         <button type="button" id="end-keep-ink" hidden>Keep ink &amp; end</button>
         <button type="button" id="confirm-end" class="danger">End presentation</button>
+      </div>
+    </dialog>
+    <dialog id="import-slides-dialog" aria-labelledby="import-slides-title">
+      <h2 id="import-slides-title">Reuse slides from another deck</h2>
+      <p>Select a presentation and choose slides to insert after the active slide. Referenced local assets copy automatically.</p>
+      <label>Source presentation <select id="import-source-deck" aria-label="Source presentation"></select></label>
+      <div class="import-slides-toolbar">
+        <button type="button" id="import-select-all">Select all</button>
+        <button type="button" id="import-select-none">Clear</button>
+      </div>
+      <div id="import-slides-list" class="import-slides-list" role="group" aria-label="Slides to import"></div>
+      <div class="dialog-actions">
+        <button type="button" data-close="import-slides-dialog">Cancel</button>
+        <button type="button" id="confirm-import-slides" class="primary" disabled>Import selected</button>
       </div>
     </dialog>
     <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title">

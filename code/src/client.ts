@@ -2039,6 +2039,113 @@ function wire(): void {
   $('show-preview').addEventListener('click', () => setView('split'));
   $('toggle-find').addEventListener('click', () => setFindBarOpen(!findBarOpen));
   $('toggle-spellcheck').addEventListener('click', () => setSpellcheck(!spellcheckEnabled));
+  const syncImportConfirmState = (): void => {
+    const checked = document.querySelectorAll<HTMLInputElement>('#import-slides-list input[type="checkbox"]:checked');
+    $<HTMLButtonElement>('confirm-import-slides').disabled = checked.length === 0;
+  };
+  const loadImportSourceSlides = async (sourceDeckId: string): Promise<void> => {
+    const listEl = $('import-slides-list');
+    listEl.replaceChildren();
+    $<HTMLButtonElement>('confirm-import-slides').disabled = true;
+    if (!sourceDeckId || !deckId) return;
+    listEl.textContent = 'Loading slides…';
+    try {
+      const res = await request<{
+        slides: Array<{ id: string; title: string; layout: string; section?: string; hidden?: boolean; referencedAssets: string[] }>;
+      }>(`/api/decks/${encodeURIComponent(deckId)}/import-slides?sourceDeckId=${encodeURIComponent(sourceDeckId)}`);
+      listEl.replaceChildren();
+      if (!res.slides.length) {
+        listEl.textContent = 'No importable ::slide directives found in this deck.';
+        return;
+      }
+      res.slides.forEach((slide, idx) => {
+        const row = document.createElement('label');
+        row.className = 'import-slide-row';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = slide.id;
+        cb.addEventListener('change', syncImportConfirmState);
+        const info = document.createElement('span');
+        info.className = 'import-slide-title';
+        info.textContent = `${idx + 1}. ${slide.title}`;
+        const meta = document.createElement('span');
+        meta.className = 'import-slide-meta';
+        const tags = [slide.layout];
+        if (slide.section) tags.push(slide.section);
+        if (slide.referencedAssets.length) tags.push(`${slide.referencedAssets.length} asset(s)`);
+        meta.textContent = tags.join(' · ');
+        row.append(cb, info, meta);
+        listEl.append(row);
+      });
+    } catch (error) {
+      listEl.textContent = `Could not load slides: ${message(error)}`;
+    }
+  };
+  $('open-import-slides').addEventListener('click', async () => {
+    if (!deckId) return;
+    try {
+      const latest = await request<{ library: LibraryEntry[] }>('/api/library');
+      library = latest.library;
+    } catch { /* keep cached library */ }
+    const candidates = library.filter(entry => !entry.missing && entry.id !== deckId);
+    const select = $<HTMLSelectElement>('import-source-deck');
+    select.replaceChildren();
+    const listEl = $('import-slides-list');
+    listEl.replaceChildren();
+    $<HTMLButtonElement>('confirm-import-slides').disabled = true;
+    if (!candidates.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'No other decks in library';
+      select.append(opt);
+      listEl.textContent = 'Create or open another .mdx deck in your library first.';
+      dialog('import-slides-dialog').showModal();
+      return;
+    }
+    for (const entry of candidates) {
+      const opt = document.createElement('option');
+      opt.value = entry.id;
+      opt.textContent = `${entry.deckTitle || entry.title || entry.name} (${entry.name})`;
+      select.append(opt);
+    }
+    dialog('import-slides-dialog').showModal();
+    await loadImportSourceSlides(select.value);
+  });
+  $<HTMLSelectElement>('import-source-deck').addEventListener('change', event => {
+    void loadImportSourceSlides((event.currentTarget as HTMLSelectElement).value);
+  });
+  $('import-select-all').addEventListener('click', () => {
+    for (const cb of document.querySelectorAll<HTMLInputElement>('#import-slides-list input[type="checkbox"]')) cb.checked = true;
+    syncImportConfirmState();
+  });
+  $('import-select-none').addEventListener('click', () => {
+    for (const cb of document.querySelectorAll<HTMLInputElement>('#import-slides-list input[type="checkbox"]')) cb.checked = false;
+    syncImportConfirmState();
+  });
+  $('confirm-import-slides').addEventListener('click', async () => {
+    const sourceDeckId = $<HTMLSelectElement>('import-source-deck').value;
+    const slideIds = [...document.querySelectorAll<HTMLInputElement>('#import-slides-list input[type="checkbox"]:checked')].map(cb => cb.value);
+    if (!deckId || !sourceDeckId || !slideIds.length) return;
+    const btn = $<HTMLButtonElement>('confirm-import-slides');
+    btn.disabled = true;
+    try {
+      const res = await request<{ text: string; importedIds: string[]; start: number; copiedAssets: string[] }>(
+        `/api/decks/${encodeURIComponent(deckId)}/import-slides`,
+        'POST',
+        { sourceDeckId, slideIds, targetText: sourceInput.value, ...(selected ? { afterSlideId: selected } : {}) },
+      );
+      if (!$('master-pane').hidden) setView(view);
+      editSource(res.text);
+      if (res.importedIds[0]) selected = res.importedIds[0];
+      dialog('import-slides-dialog').close();
+      scrollSourceToOffset(res.start);
+      const assetNote = res.copiedAssets.length ? ` (${res.copiedAssets.length} asset(s) copied)` : '';
+      notify(`Imported ${res.importedIds.length} ${res.importedIds.length === 1 ? 'slide' : 'slides'}${assetNote}.`);
+    } catch (error) {
+      errorNotice(error);
+      syncImportConfirmState();
+    }
+  });
   try {
     if (localStorage.getItem('slides-spellcheck') === '1') setSpellcheck(true);
   } catch { /* ignore */ }

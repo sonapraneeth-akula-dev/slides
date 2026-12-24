@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { deckDirectory, hasSymlink, LibraryError, libraryRoot } from './library';
 import { readBundledSampleSvg } from './runtime-assets';
 import { parseAnyDeckAsset, sampleImageReference } from './sample-image-reference';
@@ -70,4 +70,86 @@ export async function readDeckAsset(deckId: string, relPath: string, root = libr
     return { bytes: new Uint8Array(await readFile(candidate)), mime };
   }
   return null;
+}
+
+export async function copyDeckAssetsForImport(
+  sourceDeckId: string,
+  targetDeckId: string,
+  relPaths: readonly string[],
+  root = libraryRoot,
+): Promise<{ copied: string[]; assetMap: Record<string, string> }> {
+  if (!relPaths.length || sourceDeckId === targetDeckId) {
+    return { copied: [], assetMap: {} };
+  }
+  const [sourceDir, targetDir] = await Promise.all([
+    deckDirectory(sourceDeckId),
+    deckDirectory(targetDeckId),
+  ]);
+  if (sourceDir === targetDir) {
+    return { copied: [], assetMap: {} };
+  }
+  const copied: string[] = [];
+  const assetMap: Record<string, string> = {};
+  for (const rawRel of relPaths) {
+    const parsed = parseAnyDeckAsset(`assets/${rawRel}`);
+    if (!parsed) continue;
+    const { rel: normalized, kind } = parsed;
+    const sourceCandidates = [
+      join(sourceDir, 'assets', ...normalized.split('/')),
+      join(root, 'assets', ...normalized.split('/')),
+    ];
+    let sourceBytes: Buffer | null = null;
+    for (const candidate of sourceCandidates) {
+      let info;
+      try { info = await stat(candidate); }
+      catch (error) {
+        if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR'].includes(String(error.code))) continue;
+        throw error;
+      }
+      if (await hasSymlink(candidate)) throw new LibraryError(403, 'Source deck asset must not be a symlink');
+      const maxBytes = kind === 'data' ? 1_000_000 : kind === 'audio' ? 25_000_000 : 50_000_000;
+      if (!info.isFile() || info.size > maxBytes) {
+        throw new LibraryError(400, 'Source deck asset exceeds size limit');
+      }
+      sourceBytes = await readFile(candidate);
+      break;
+    }
+    if (!sourceBytes) continue;
+
+    const destPrimary = join(targetDir, 'assets', ...normalized.split('/'));
+    await mkdir(dirname(destPrimary), { recursive: true });
+    if (await hasSymlink(dirname(destPrimary))) {
+      throw new LibraryError(403, 'Destination assets directory must not be a symlink');
+    }
+    try {
+      await writeFile(destPrimary, sourceBytes, { flag: 'wx' });
+      copied.push(normalized);
+      continue;
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
+    }
+    if (await hasSymlink(destPrimary)) {
+      throw new LibraryError(403, 'Destination deck asset must not be a symlink');
+    }
+    const existingBytes = await readFile(destPrimary);
+    if (existingBytes.equals(sourceBytes)) continue;
+
+    const dot = normalized.lastIndexOf('.');
+    const stem = dot > 0 ? normalized.slice(0, dot) : normalized;
+    const ext = dot > 0 ? normalized.slice(dot) : '';
+    for (let suffix = 1; suffix <= 100; suffix++) {
+      const candidateRel = suffix === 1 ? `${stem}-imported${ext}` : `${stem}-imported-${suffix}${ext}`;
+      if (!parseAnyDeckAsset(`assets/${candidateRel}`)) break;
+      const altDest = join(targetDir, 'assets', ...candidateRel.split('/'));
+      try {
+        await writeFile(altDest, sourceBytes, { flag: 'wx' });
+        assetMap[normalized] = candidateRel;
+        copied.push(candidateRel);
+        break;
+      } catch (error) {
+        if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
+      }
+    }
+  }
+  return { copied, assetMap };
 }

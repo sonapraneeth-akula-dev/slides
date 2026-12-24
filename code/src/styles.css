@@ -194,7 +194,7 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .pane-splitter::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: 2px; height: 28px; translate: -50% -50%; background: #8da0ba; }
 .pane-splitter:hover, .pane-splitter[data-dragging="true"], .pane-splitter:focus-visible { background: #dbe8fe; border-color: #466ec1; }
 .pane-splitter:hover::after, .pane-splitter[data-dragging="true"]::after { background: #2354ad; }
-.pane-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 12px; background: #fff; border-bottom: 1px solid #dbe1e9; color: #4a5a70; font-size: 12px; }
+.pane-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; padding: 5px 12px; background: #fff; border-bottom: 1px solid #dbe1e9; color: #4a5a70; font-size: 12px; }
 .pane-heading strong { flex: none; font-size: 13px; color: #1b2534; }
 .pane-heading span { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-heading .pane-icon-button { flex: none; }
@@ -1491,6 +1491,13 @@ dialog input, dialog select { display: block; width: 100%; margin-top: 5px; }
 .conflict-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .conflict-columns textarea { display: block; width: 100%; height: 240px; margin-top: 6px; resize: vertical; font-family: var(--font-mono); }
 .dialog-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 20px; }
+.import-slides-toolbar { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; }
+.import-slides-list { max-height: 280px; overflow: auto; border: 1px solid #dbe1e9; background: #fafbfc; padding: 6px 8px; }
+.import-slide-row { display: flex; align-items: center; gap: 8px; margin: 0; padding: 5px 4px; border-bottom: 1px solid #edf2f8; cursor: pointer; font-size: 13px; }
+.import-slide-row:last-child { border-bottom: 0; }
+.import-slide-row input[type="checkbox"] { display: inline-block; width: 16px; height: 16px; min-height: 0; margin: 0; flex: none; }
+.import-slide-title { flex: 1; min-width: 0; font-weight: 600; color: #1b2534; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-slide-meta { flex: none; font-size: 11px; color: #5c6f88; }
 @media (max-width: 1200px) {
   .editor-page:not([data-outline="collapsed"]) { grid-template-columns: 200px minmax(0, 1fr); }
   .presentation-page { grid-template-columns: minmax(0, 1fr) 280px; }

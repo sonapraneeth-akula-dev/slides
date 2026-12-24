@@ -8,8 +8,9 @@ import { clearSavedTalkMarks, createTalk, endTalk, event, getTalk, localAudience
 import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type ExportOptions } from './export';
 import { isValidPdfLayout } from './handouts';
 import { presenterSession, publicSnapshot, renderDeck } from './presentation-model';
+import { extractImportableSlides, importSlideBlocksIntoSource, rewriteSlideBlockAssets } from './reuse-slides';
 import { hasUiAssets, readFeatureTourBundle, readLeakMonShowcaseBundle, readPublicDistAsset } from './runtime-assets';
-import { assetResponse, ensureSampleImage, readDeckAsset, sampleImageResponse } from './sample-image';
+import { assetResponse, copyDeckAssetsForImport, ensureSampleImage, readDeckAsset, sampleImageResponse } from './sample-image';
 import { sampleImageUrl } from './sample-image-reference';
 
 export interface RouterOptions {
@@ -329,6 +330,41 @@ export function privateRouter(port: number, options?: RouterOptions) {
         if (deckExportMatch && request.method === 'POST') {
           const options = parseExportRequest(await body(request));
           return artifactDownloadResponse(await exportDeckArtifact(deckExportMatch[1], options));
+        }
+        const deckImportMatch = /^\/api\/decks\/([A-Za-z0-9_-]+)\/import-slides$/.exec(path);
+        if (deckImportMatch && request.method === 'GET') {
+          const targetId = deckImportMatch[1];
+          await deckDirectory(targetId);
+          const sourceDeckId = url.searchParams.get('sourceDeckId') ?? '';
+          if (!sourceDeckId) throw new LibraryError(400, 'sourceDeckId query parameter is required');
+          const [sourceDeck, fallback] = await Promise.all([openDeck(sourceDeckId), filenameTitle(sourceDeckId)]);
+          const slides = extractImportableSlides(sourceDeck.text, fallback).map(({ rawBlock: _raw, ...summary }) => summary);
+          return response({ sourceDeckId, title: sourceDeck.deck?.title ?? fallback, slides });
+        }
+        if (deckImportMatch && request.method === 'POST') {
+          const targetId = deckImportMatch[1];
+          await deckDirectory(targetId);
+          const data = await body(request);
+          const sourceDeckId = requireString(data, 'sourceDeckId');
+          const targetText = requireString(data, 'targetText');
+          const afterSlideId = data.afterSlideId === undefined ? undefined : requireString(data, 'afterSlideId');
+          if (!Array.isArray(data.slideIds) || !data.slideIds.length || !data.slideIds.every(item => typeof item === 'string')) {
+            throw new LibraryError(400, 'slideIds must be a non-empty array of slide IDs');
+          }
+          const wantedIds = new Set(data.slideIds as string[]);
+          const [sourceDeck, fallback] = await Promise.all([openDeck(sourceDeckId), filenameTitle(sourceDeckId)]);
+          const available = extractImportableSlides(sourceDeck.text, fallback);
+          const chosen = available.filter(slide => wantedIds.has(slide.id));
+          if (!chosen.length) throw new LibraryError(400, 'None of the requested slides were found in source deck');
+          const allAssets = [...new Set(chosen.flatMap(slide => slide.referencedAssets))];
+          const { copied, assetMap } = await copyDeckAssetsForImport(sourceDeckId, targetId, allAssets);
+          const prepared = chosen.map(slide => ({
+            id: slide.id,
+            parentId: slide.parentId,
+            rawBlock: Object.keys(assetMap).length ? rewriteSlideBlockAssets(slide.rawBlock, assetMap) : slide.rawBlock,
+          }));
+          const imported = importSlideBlocksIntoSource(targetText, prepared, afterSlideId);
+          return response({ ...imported, copiedAssets: copied });
         }
         const deckMatch = /^\/api\/decks\/([A-Za-z0-9_-]+)$/.exec(path);
         if (deckMatch && request.method === 'GET') {
