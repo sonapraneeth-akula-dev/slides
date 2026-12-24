@@ -203,6 +203,12 @@ Edit this slide in Markdown.
 `;
 }
 
+async function libraryWithAssets() {
+  return (await listDecks()).map(entry => entry.cover
+    ? { ...entry, cover: { ...entry.cover, assetBase: editorAssetBase(entry.id) } }
+    : entry);
+}
+
 export function privateRouter(port: number, options?: RouterOptions) {
   let ticketConsumed = false;
   return async (request: Request): Promise<Response> => {
@@ -238,7 +244,7 @@ export function privateRouter(port: number, options?: RouterOptions) {
               throw new LibraryError(403, 'Launch ticket required or expired');
             }
           }
-          const library = await listDecks();
+          const library = await libraryWithAssets();
           await ensureSampleImage();
           return response({
             token: ownerToken,
@@ -277,28 +283,28 @@ export function privateRouter(port: number, options?: RouterOptions) {
           return response({ ...publicSnapshot(publicState(talk), publicTalkAssetBase(talk)), viewers: publicViewers(talk) });
         }
         if (request.headers.get('X-Slides-Token') !== ownerToken) throw new LibraryError(403, 'Owner token required');
-        if (path === '/api/library' && request.method === 'GET') return response({ library: await listDecks() });
+        if (path === '/api/library' && request.method === 'GET') return response({ library: await libraryWithAssets() });
         if (path === '/api/library' && request.method === 'POST') {
           const data = await body(request);
           if (data.action === 'create') {
             const { title, filename } = creationName(requireString(data, 'name'));
             const created = await createDeck(filename, starter(title));
-            return response({ library: await listDecks(), id: created.id }, 201);
+            return response({ library: await libraryWithAssets(), id: created.id }, 201);
           }
           if (data.action === 'demo') {
             if (data.demo !== undefined && data.demo !== 'feature-tour' && data.demo !== 'leakmon') {
               throw new LibraryError(400, 'Unknown demo deck');
             }
             const created = data.demo === 'leakmon' ? await leakMonShowcase() : await featureTour();
-            return response({ library: await listDecks(), id: created.id }, 201);
+            return response({ library: await libraryWithAssets(), id: created.id }, 201);
           }
           if (data.action === 'open' || data.action === 'relink') {
             const granted = await grantDeck(requireString(data, 'path'), data.action === 'relink' ? requireString(data, 'id') : undefined);
-            return response({ library: await listDecks(), id: granted.id });
+            return response({ library: await libraryWithAssets(), id: granted.id });
           }
           if (data.action === 'remove') {
             await removeDeck(requireString(data, 'id'));
-            return response({ library: await listDecks() });
+            return response({ library: await libraryWithAssets() });
           }
           throw new LibraryError(400, 'Unsupported library action');
         }

@@ -4,11 +4,16 @@ import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
 import { aspectRatioSpecs, aspectRatios, metadataPositions, metadataValues, type MetadataKey } from './slide-options';
 import { validFontFamily } from './font-family';
+import { filterAndSortLibrary, type LibrarySort } from './library-filter';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
 import { consumeEventStream } from './sse';
 import { renderViewers, type Viewer } from './viewers';
 
-type LibraryEntry = { id: string; name: string; title?: string; path: string; kind: 'tour' | 'presentation'; missing?: boolean; docMeta?: DocumentMeta };
+type CoverPreview = { title: string; theme: string; master: Record<string, unknown>; slide: Slide; assetBase?: string };
+type LibraryEntry = {
+  id: string; name: string; title?: string; deckTitle?: string; path: string;
+  kind: 'tour' | 'presentation'; missing?: boolean; updatedAt?: number; docMeta?: DocumentMeta; cover?: CoverPreview;
+};
 type Diagnostic = { severity: string; message: string; code?: string; sourceSpan?: { start?: number; end?: number }; slideId?: string };
 type DeckResponse = { text: string; revision: string; deck: Deck | null; diagnostics: Diagnostic[] };
 type SessionResponse = { sessionId: string; localKey: string; hasMarks?: boolean; snapshot: Snapshot; notes: Record<string, string> };
@@ -26,6 +31,8 @@ const sourceInput = $<HTMLTextAreaElement>('source');
 let page: Page = 'library';
 let token = '';
 let library: LibraryEntry[] = [];
+let libraryQuery = '';
+let librarySort: LibrarySort = 'name';
 let deckId = '';
 let revision = '';
 let savedText = '';
@@ -157,19 +164,57 @@ function status(value: string, warn = false): void {
 }
 
 function renderLibrary(): void {
-  const personal = library.filter(entry => entry.kind !== 'tour');
-  const tours = library.filter(entry => entry.kind === 'tour');
-  text('library-count', `${personal.length} presentation${personal.length === 1 ? '' : 's'}`);
-  text('tour-count', `${tours.length} tour${tours.length === 1 ? '' : 's'}`);
+  const filtered = filterAndSortLibrary(library, libraryQuery, librarySort);
+  const personal = filtered.filter(entry => entry.kind !== 'tour');
+  const tours = filtered.filter(entry => entry.kind === 'tour');
+  const totalPersonal = library.filter(entry => entry.kind !== 'tour').length;
+  const totalTours = library.filter(entry => entry.kind === 'tour').length;
+  const hasFilter = libraryQuery.trim().length > 0;
+  text('library-count', hasFilter
+    ? `${personal.length} of ${totalPersonal} presentation${totalPersonal === 1 ? '' : 's'}`
+    : `${personal.length} presentation${personal.length === 1 ? '' : 's'}`);
+  text('tour-count', hasFilter
+    ? `${tours.length} of ${totalTours} tour${totalTours === 1 ? '' : 's'}`
+    : `${tours.length} tour${tours.length === 1 ? '' : 's'}`);
   const list = $('deck-list');
   const tourList = $('tour-list');
   list.replaceChildren();
   tourList.replaceChildren();
-  if (!personal.length) list.textContent = 'No presentations yet. Create or open one to get started.';
-  if (!tours.length) tourList.textContent = 'No feature tours yet. Explore the latest tour above.';
-  for (const entry of library) {
+  if (!personal.length) {
+    list.textContent = hasFilter
+      ? 'No presentations match your search.'
+      : 'No presentations yet. Create or open one to get started.';
+  }
+  if (!tours.length) {
+    tourList.textContent = hasFilter
+      ? 'No feature tours match your search.'
+      : 'No feature tours yet. Explore the latest tour above.';
+  }
+  for (const entry of filtered) {
     const card = document.createElement('article');
     card.className = 'deck-card';
+    const coverHost = document.createElement('div');
+    coverHost.className = 'deck-cover';
+    if (entry.cover) {
+      const coverStage = document.createElement('div');
+      coverStage.className = 'stage deck-cover-stage';
+      coverStage.setAttribute('aria-hidden', 'true');
+      coverHost.append(coverStage);
+      const stageModel: Stage = {
+        title: entry.cover.title,
+        theme: entry.cover.theme,
+        master: entry.cover.master,
+        slides: [entry.cover.slide],
+        total: 1,
+        ...(entry.cover.assetBase ? { assetBase: entry.cover.assetBase } : {}),
+      };
+      void renderStage(coverStage, stageModel, entry.cover.slide, 0).catch(() => {});
+    } else {
+      const placeholder = document.createElement('div');
+      placeholder.className = 'deck-cover-placeholder';
+      placeholder.textContent = entry.missing ? 'Missing file' : 'Preview unavailable';
+      coverHost.append(placeholder);
+    }
     const title = document.createElement('h3');
     title.textContent = entry.name;
     const path = document.createElement('p');
@@ -202,7 +247,7 @@ function renderLibrary(): void {
       } catch (error) { errorNotice(error); }
     });
     actions.append(open, remove);
-    card.append(title);
+    card.append(coverHost, title);
     if (entry.docMeta) {
       const bylineParts = [entry.docMeta.author, entry.docMeta.date].filter(Boolean);
       if (bylineParts.length) {
@@ -1393,6 +1438,14 @@ function wire(): void {
   });
   $('deck-path').addEventListener('keydown', event => { if (event.key === 'Enter') $('open').click(); });
   $('deck-name').addEventListener('keydown', event => { if (event.key === 'Enter') $('create').click(); });
+  $<HTMLInputElement>('library-search').addEventListener('input', event => {
+    libraryQuery = (event.currentTarget as HTMLInputElement).value;
+    renderLibrary();
+  });
+  $<HTMLSelectElement>('library-sort').addEventListener('change', event => {
+    librarySort = (event.currentTarget as HTMLSelectElement).value as LibrarySort;
+    renderLibrary();
+  });
   $('home').addEventListener('click', event => {
     event.preventDefault();
     if (page === 'presentation') { dialog('end-dialog').showModal(); return; }
@@ -1401,6 +1454,9 @@ function wire(): void {
     deckId = '';
     lastRenamableSource = '';
     show('library');
+    void request<{ library: LibraryEntry[] }>('/api/library')
+      .then(res => { library = res.library; renderLibrary(); })
+      .catch(() => {});
     updateSaveButton();
     text('page-title', '');
     $('save-status').hidden = true;

@@ -76,6 +76,14 @@ import '../styles.css';
             </div>
           </div>
         </div>
+        <div class="library-toolbar" role="search" aria-label="Search and sort decks">
+          <input type="search" id="library-search" placeholder="Search by title, filename, author, or tag…" aria-label="Search presentations" />
+          <label class="library-sort-label">Sort <select id="library-sort" aria-label="Sort presentations">
+            <option value="name">Filename (A–Z)</option>
+            <option value="title">Title (A–Z)</option>
+            <option value="recent">Recently modified</option>
+          </select></label>
+        </div>
         <section class="library-list" aria-labelledby="library-heading">
           <div class="section-heading"><h2 id="library-heading">Your presentations</h2><span id="library-count"></span></div>
           <div id="deck-list" class="deck-grid"></div>

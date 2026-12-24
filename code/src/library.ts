@@ -3,7 +3,17 @@ import { copyFile, link, lstat, mkdir, open, readFile, readdir, realpath, rename
 import { constants } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
-import { compileDeck, type DocumentMeta } from './deck';
+import { compileDeck, playableDeck, type DocumentMeta } from './deck';
+import { renderDeck } from './presentation-model';
+import type { Slide as RenderedSlide } from './render';
+
+export interface DeckCoverPreview {
+  readonly title: string;
+  readonly theme: string;
+  readonly master: Record<string, unknown>;
+  readonly slide: RenderedSlide;
+  readonly assetBase?: string;
+}
 
 const extensions = new Set(['.md', '.mdx']);
 export const defaultLibraryRoot = join(homedir(), '.slides');
@@ -323,17 +333,19 @@ export async function listDecks() {
       registered.add(path);
     }
     const decks: {
-      id: string; name: string; title: string; path: string; missing: boolean;
-      kind: 'tour' | 'presentation'; docMeta?: DocumentMeta;
+      id: string; name: string; title: string; deckTitle?: string; path: string; missing: boolean;
+      kind: 'tour' | 'presentation'; updatedAt?: number; docMeta?: DocumentMeta; cover?: DeckCoverPreview;
     }[] = [];
     for (const [id, path] of Object.entries(value.entries)) {
       if (value.hidden.includes(id)) continue;
       let missing = false;
       let size = 0;
+      let updatedAt = 0;
       try {
         const file = await stat(path);
         missing = !file.isFile();
         size = file.size;
+        updatedAt = Math.floor(file.mtimeMs);
       } catch (error) {
         if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR'].includes(String(error.code))) missing = true;
         else throw error;
@@ -341,16 +353,34 @@ export async function listDecks() {
       const name = basename(path);
       const fallbackTitle = name.replace(/\.(md|mdx)$/i, '');
       let docMeta: DocumentMeta | undefined;
+      let deckTitle: string | undefined;
+      let cover: DeckCoverPreview | undefined;
       if (!missing && size <= 2_000_000) {
         try {
           const text = await readFile(path, 'utf8');
-          docMeta = compileDeck(text, fallbackTitle).deck?.docMeta;
+          const compiled = compileDeck(text, fallbackTitle).deck;
+          if (compiled) {
+            docMeta = compiled.docMeta;
+            deckTitle = compiled.title;
+            const playable = playableDeck(compiled);
+            if (playable.slides.length > 0) {
+              const renderedCover = renderDeck({ ...playable, slides: [playable.slides[0]] });
+              cover = {
+                title: renderedCover.title,
+                theme: renderedCover.theme,
+                master: renderedCover.master,
+                slide: renderedCover.slides[0],
+              };
+            }
+          }
         } catch { /* unreadable or broken deck still lists safely */ }
       }
       decks.push({
-        id, name, title: fallbackTitle, path, missing,
+        id, name, title: fallbackTitle, ...(deckTitle ? { deckTitle } : {}), path, missing,
         kind: within(featureToursRoot, path) ? 'tour' : 'presentation',
+        ...(updatedAt ? { updatedAt } : {}),
         ...(docMeta ? { docMeta } : {}),
+        ...(cover ? { cover } : {}),
       });
     }
     return decks.sort((a, b) => a.name.localeCompare(b.name));
