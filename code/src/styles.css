@@ -1498,6 +1498,23 @@ dialog input, dialog select { display: block; width: 100%; margin-top: 5px; }
 .import-slide-row input[type="checkbox"] { display: inline-block; width: 16px; height: 16px; min-height: 0; margin: 0; flex: none; }
 .import-slide-title { flex: 1; min-width: 0; font-weight: 600; color: #1b2534; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .import-slide-meta { flex: none; font-size: 11px; color: #5c6f88; }
+.diff-dialog { width: min(95vw, 980px); }
+.diff-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 12px; }
+.diff-toolbar label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.diff-toolbar select { display: inline-block; width: auto; min-width: 150px; margin: 0; }
+.diff-filter-flag input[type="checkbox"] { display: inline-block; width: 15px; height: 15px; min-height: 0; margin: 0; }
+.diff-summary { margin-left: auto; font-size: 12px; font-weight: 600; color: #334155; }
+.diff-list { max-height: 58dvh; overflow: auto; display: flex; flex-direction: column; gap: 12px; border: 1px solid #dbe1e9; background: #f8fafc; padding: 10px; }
+.diff-card { border: 1px solid #cbd5e1; background: #fff; padding: 10px; }
+.diff-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+.diff-badge { padding: 2px 7px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.diff-badge-added { background: #dcfce7; color: #166534; }
+.diff-badge-removed { background: #fee2e2; color: #991b1b; }
+.diff-badge-modified { background: #fef3c7; color: #92400e; }
+.diff-badge-unchanged { background: #e2e8f0; color: #334155; }
+.diff-stage-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.diff-stage-cell { border: 1px solid #dbe1e9; background: #eef2f7; overflow: hidden; }
+.diff-stage-empty { display: grid; place-items: center; aspect-ratio: 16 / 9; color: #64748b; font-size: 12px; font-style: italic; }
 @media (max-width: 1200px) {
   .editor-page:not([data-outline="collapsed"]) { grid-template-columns: 200px minmax(0, 1fr); }
   .presentation-page { grid-template-columns: minmax(0, 1fr) 280px; }
@@ -1555,7 +1572,7 @@ dialog input, dialog select { display: block; width: 100%; margin-top: 5px; }
   .settings input[type="text"], .settings-section select { max-width: min(180px, 55%); }
   .presenter-side { display: block; padding: 12px; }
   dialog { width: calc(100vw - 20px); padding: 16px; }
-  .conflict-columns { grid-template-columns: 1fr; }
+  .conflict-columns, .diff-stage-pair { grid-template-columns: 1fr; }
   .stage-frame > .stage { font-size: clamp(10px, 2vw, 18px); }
 }
 @media (prefers-reduced-motion: reduce) {

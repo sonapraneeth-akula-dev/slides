@@ -13,6 +13,7 @@ import { isValidPdfLayout, type PdfLayout } from './handouts';
 import { resolveAutoAdvanceDuration, resolveNextAutoStep } from './kiosk';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
 import { computeSorterDropSide, resolveSorterDropTarget } from './sorter';
+import { computeDeckVisualDiff } from './slide-diff';
 import { findSourceMatches, replaceAllMatches, replaceMatchAt, type SearchMatch } from './search-replace';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
 import { renderQrSvg } from './qr-svg';
@@ -2039,6 +2040,126 @@ function wire(): void {
   $('show-preview').addEventListener('click', () => setView('split'));
   $('toggle-find').addEventListener('click', () => setFindBarOpen(!findBarOpen));
   $('toggle-spellcheck').addEventListener('click', () => setSpellcheck(!spellcheckEnabled));
+  let latestBaselineDeck: Deck | null = null;
+  let latestBaselineStatus = '';
+  const renderDiffDialogList = (): void => {
+    const listEl = $('diff-list');
+    const summaryEl = $('diff-summary');
+    listEl.replaceChildren();
+    if (latestBaselineStatus) {
+      summaryEl.textContent = '';
+      listEl.textContent = latestBaselineStatus;
+      return;
+    }
+    if (!compiled) {
+      summaryEl.textContent = '';
+      listEl.textContent = 'Fix syntax errors in the current draft to view visual slide diff.';
+      return;
+    }
+    const diff = computeDeckVisualDiff(latestBaselineDeck, compiled);
+    const parts = [
+      `+${diff.summary.added} added`,
+      `-${diff.summary.removed} removed`,
+      `~${diff.summary.modified} modified`,
+      `${diff.summary.unchanged} unchanged`,
+    ];
+    if (diff.summary.masterChanged) parts.push('master changed');
+    summaryEl.textContent = parts.join(' · ');
+
+    const changesOnly = $<HTMLInputElement>('diff-changes-only').checked;
+    const visible = changesOnly ? diff.entries.filter(entry => entry.status !== 'unchanged') : diff.entries;
+    if (!visible.length) {
+      listEl.textContent = diff.summary.masterChanged
+        ? 'Master / theme settings changed; uncheck "Changed slides only" to inspect all slides.'
+        : 'No slide differences against selected baseline.';
+      return;
+    }
+    const buildMiniStage = (deckObj: Deck | null, slideObj: Slide | undefined, emptyLabel: string): HTMLElement => {
+      const box = document.createElement('div');
+      box.className = 'diff-stage-cell';
+      if (!deckObj || !slideObj) {
+        const empty = document.createElement('div');
+        empty.className = 'diff-stage-empty';
+        empty.textContent = emptyLabel;
+        box.append(empty);
+        return box;
+      }
+      const stageEl = document.createElement('div');
+      stageEl.className = 'stage deck-cover-stage';
+      stageEl.setAttribute('aria-hidden', 'true');
+      box.append(stageEl);
+      const stageModel: Stage = {
+        title: deckObj.title,
+        theme: deckObj.theme,
+        master: deckObj.master,
+        slides: [slideObj],
+        total: Math.max(1, deckObj.slides.length),
+        ...(deckObj.assetBase ? { assetBase: deckObj.assetBase } : {}),
+      };
+      void renderStage(stageEl, stageModel, slideObj, slideObj.reveals.length).catch(() => {});
+      return box;
+    };
+    for (const entry of visible) {
+      const card = document.createElement('article');
+      card.className = `diff-card diff-${entry.status}`;
+      const head = document.createElement('header');
+      head.className = 'diff-card-head';
+      const titleSpan = document.createElement('strong');
+      titleSpan.textContent = `${entry.title} (${entry.id})`;
+      const badge = document.createElement('span');
+      badge.className = `diff-badge diff-badge-${entry.status}`;
+      badge.textContent = entry.status === 'modified'
+        ? `modified: ${entry.changedFields.join(', ')}`
+        : entry.status;
+      head.append(titleSpan, badge);
+      const pair = document.createElement('div');
+      pair.className = 'diff-stage-pair';
+      pair.append(
+        buildMiniStage(latestBaselineDeck, entry.baselineSlide, 'Not in baseline'),
+        buildMiniStage(compiled, entry.draftSlide, 'Removed in draft'),
+      );
+      card.append(head, pair);
+      listEl.append(card);
+    }
+  };
+  const refreshVisualDiff = async (): Promise<void> => {
+    if (!deckId) return;
+    const target = $<HTMLSelectElement>('diff-target').value === 'head' ? 'head' : 'disk';
+    latestBaselineStatus = 'Loading baseline…';
+    latestBaselineDeck = null;
+    renderDiffDialogList();
+    try {
+      const [baseRes, draftRes] = await Promise.all([
+        request<{ available: boolean; reason?: string; deck: Deck | null }>(
+          `/api/decks/${encodeURIComponent(deckId)}/baseline?target=${target}`,
+        ),
+        request<{ deck: Deck | null; diagnostics: Diagnostic[] }>('/api/compile', 'POST', { text: sourceInput.value, deckId }),
+      ]);
+      if (draftRes.deck) compiled = draftRes.deck;
+      if (!baseRes.available) {
+        latestBaselineStatus = baseRes.reason || 'Baseline unavailable.';
+      } else if (!baseRes.deck) {
+        latestBaselineStatus = 'Baseline source contains syntax errors and cannot be rendered.';
+      } else {
+        latestBaselineStatus = '';
+        latestBaselineDeck = baseRes.deck;
+      }
+    } catch (error) {
+      latestBaselineStatus = `Failed to load baseline: ${message(error)}`;
+    }
+    renderDiffDialogList();
+  };
+  $('open-slide-diff').addEventListener('click', () => {
+    if (!deckId) return;
+    dialog('diff-dialog').showModal();
+    void refreshVisualDiff();
+  });
+  $<HTMLSelectElement>('diff-target').addEventListener('change', () => {
+    void refreshVisualDiff();
+  });
+  $<HTMLInputElement>('diff-changes-only').addEventListener('change', () => {
+    renderDiffDialogList();
+  });
   const syncImportConfirmState = (): void => {
     const checked = document.querySelectorAll<HTMLInputElement>('#import-slides-list input[type="checkbox"]:checked');
     $<HTMLButtonElement>('confirm-import-slides').disabled = checked.length === 0;

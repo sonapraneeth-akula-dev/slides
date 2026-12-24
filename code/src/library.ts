@@ -1,8 +1,12 @@
+import { execFile as execFileCb } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, link, lstat, mkdir, open, readFile, readdir, realpath, rename, stat, unlink } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFileCb);
 import { compileDeck, playableDeck, type DocumentMeta } from './deck';
 import { renderDeck } from './presentation-model';
 import type { Slide as RenderedSlide } from './render';
@@ -307,6 +311,37 @@ export async function deckDirectory(id: string): Promise<string> {
 export async function openDeck(id: string) {
   const { text, revision } = await read(id);
   return { id, text, revision, ...compileDeck(text, await filenameTitle(id)) };
+}
+
+export async function readDeckBaseline(
+  id: string,
+  target: 'disk' | 'head',
+): Promise<{ target: 'disk' | 'head'; available: boolean; reason?: string; text: string }> {
+  if (target === 'disk') {
+    const { text } = await read(id);
+    return { target: 'disk', available: true, text };
+  }
+  const filePath = await pathFor(id);
+  try {
+    const { stdout: rawTop } = await execFileAsync(
+      'git',
+      ['-C', dirname(filePath), 'rev-parse', '--show-toplevel'],
+      { timeout: 4000, maxBuffer: 256_000, windowsHide: true },
+    );
+    const repoRoot = resolve(rawTop.trim());
+    const relPosix = relative(repoRoot, resolve(filePath)).split(sep).join('/');
+    if (!relPosix || relPosix.startsWith('..') || isAbsolute(relPosix)) {
+      return { target: 'head', available: false, reason: 'Deck lies outside the git repository root.', text: '' };
+    }
+    const { stdout } = await execFileAsync(
+      'git',
+      ['-C', repoRoot, 'show', `HEAD:${relPosix}`],
+      { timeout: 4000, maxBuffer: 2_500_000, windowsHide: true },
+    );
+    return { target: 'head', available: true, text: stdout };
+  } catch {
+    return { target: 'head', available: false, reason: 'Deck has no committed version in git HEAD.', text: '' };
+  }
 }
 
 export interface PersistedMark {

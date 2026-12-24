@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { publicAssetPath } from './asset-path';
 import { compileDeck } from './deck';
-import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, featureToursRoot, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
+import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, featureToursRoot, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, readDeckBaseline, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
 import { checkAssetAtDirectory, lintDeck } from './lint';
 import { clearSavedTalkMarks, createTalk, endTalk, event, getTalk, localAudienceStream, persistTalkMarks, presenterStream, privateState, publicState, publicViewers, restoreTalkMarks, setPointer, setViewport, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
 import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type ExportOptions } from './export';
@@ -365,6 +365,18 @@ export function privateRouter(port: number, options?: RouterOptions) {
           }));
           const imported = importSlideBlocksIntoSource(targetText, prepared, afterSlideId);
           return response({ ...imported, copiedAssets: copied });
+        }
+        const deckBaselineMatch = /^\/api\/decks\/([A-Za-z0-9_-]+)\/baseline$/.exec(path);
+        if (deckBaselineMatch && request.method === 'GET') {
+          const targetParam = url.searchParams.get('target') ?? 'disk';
+          if (targetParam !== 'disk' && targetParam !== 'head') {
+            throw new LibraryError(400, 'target must be disk or head');
+          }
+          const baseline = await readDeckBaseline(deckBaselineMatch[1], targetParam);
+          if (!baseline.available) {
+            return response({ ...baseline, deck: null, diagnostics: [] });
+          }
+          return response({ ...baseline, ...(await compileWithLint(baseline.text, deckBaselineMatch[1])) });
         }
         const deckMatch = /^\/api\/decks\/([A-Za-z0-9_-]+)$/.exec(path);
         if (deckMatch && request.method === 'GET') {

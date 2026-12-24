@@ -51,7 +51,7 @@
 - [x] **B-16 (`#79` · S–M · Med-High)** — Slide Review & Live Comment Pins (`:::comment`)
 - [x] **B-17 (`#54` · S–M · Medium)** — Scoped Local Audio (`<Audio src="assets/..." />`)
 - [x] **B-18 (`#9` · M · Med-High)** — Reuse / Import Slides from Local `.mdx` Decks
-- [ ] **B-19 (`#80` · M · Med-High)** — Visual Slide-by-Slide Diff (Draft vs. Disk / `git HEAD`)
+- [x] **B-19 (`#80` · M · Med-High)** — Visual Slide-by-Slide Diff (Draft vs. Disk / `git HEAD`)
 - [ ] **B-20 (`#53` · M · High)** — Scoped Local Video (`<Video src="assets/..." />` + PDF Poster Fallback)
 - [ ] **B-21 (`#8` · M · Medium)** — Passphrase-Encrypted Offline HTML Export (`AES-GCM`)
 - [ ] **B-22 (`#74` · M–L · Med-High)** — Rehearse Timings & Local `.webm` Slide-Show Recording

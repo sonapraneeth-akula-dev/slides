@@ -113,6 +113,7 @@ import '../styles.css';
                 <strong>Source</strong>
                 <span id="source-file"></span>
                 <button type="button" id="open-import-slides" class="pane-icon-button" aria-label="Import slides from another deck" title="Reuse / import slides from another deck">Import</button>
+                <button type="button" id="open-slide-diff" class="pane-icon-button" aria-label="Visual slide diff" title="Compare rendered slides against disk or git HEAD">Diff</button>
                 <button type="button" id="toggle-find" class="pane-icon-button" aria-label="Find and replace in source" aria-pressed="false" title="Find and replace (Ctrl+F / Ctrl+H)">Find</button>
                 <button type="button" id="toggle-spellcheck" class="pane-icon-button" aria-label="Toggle prose spellcheck" aria-pressed="false" title="Toggle prose spellcheck">Spellcheck</button>
                 <button type="button" id="show-preview" class="pane-icon-button" aria-label="Show slide preview" title="Show slide preview beside source (Ctrl+\)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16"/><path d="M15 4v16m-3-6-3-2 3-2"/></svg>Show preview</button>
@@ -288,6 +289,18 @@ import '../styles.css';
       <div class="dialog-actions">
         <button type="button" data-close="import-slides-dialog">Cancel</button>
         <button type="button" id="confirm-import-slides" class="primary" disabled>Import selected</button>
+      </div>
+    </dialog>
+    <dialog id="diff-dialog" class="diff-dialog" aria-labelledby="diff-title">
+      <h2 id="diff-title">Visual slide diff</h2>
+      <div class="diff-toolbar">
+        <label class="diff-target-label">Compare draft vs <select id="diff-target" aria-label="Diff baseline"><option value="disk">Saved on disk</option><option value="head">Git HEAD</option></select></label>
+        <label class="diff-filter-flag"><input type="checkbox" id="diff-changes-only" checked /> Changed slides only</label>
+        <span id="diff-summary" class="diff-summary" aria-live="polite"></span>
+      </div>
+      <div id="diff-list" class="diff-list" role="region" aria-label="Slide comparison results"></div>
+      <div class="dialog-actions">
+        <button type="button" data-close="diff-dialog">Close</button>
       </div>
     </dialog>
     <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title">
