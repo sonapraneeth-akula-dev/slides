@@ -73,6 +73,18 @@ const viewerControlScript = `(() => {
   prev.addEventListener('click', () => { if (index > 0) { index--; update(); } });
   next.addEventListener('click', () => { if (index < slides.length - 1) { index++; update(); } });
   modeBtn.addEventListener('click', () => { single = !single; update(); });
+  document.addEventListener('click', ev => {
+    const anchor = ev.target instanceof Element ? ev.target.closest('a') : null;
+    if (!anchor) return;
+    if (anchor.classList.contains('slide-invalid-link')) { ev.preventDefault(); return; }
+    const targetId = anchor.getAttribute('data-slide-jump');
+    if (!targetId) return;
+    ev.preventDefault();
+    const targetIdx = slides.findIndex(el => el.getAttribute('data-slide-id') === targetId);
+    if (targetIdx < 0) return;
+    if (single) { index = targetIdx; update(); }
+    else slides[targetIdx].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   document.addEventListener('keydown', ev => {
     if (!single || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     if (ev.key === 'ArrowRight' || ev.key === 'PageDown' || ev.key === ' ') {

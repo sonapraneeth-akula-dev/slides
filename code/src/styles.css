@@ -40,6 +40,8 @@ select:disabled { cursor: not-allowed; }
 input[type="color"] { width: 38px; padding: 2px; }
 input[type="range"] { padding: 0; }
 a { color: #1752ad; }
+a.slide-jump-link { text-decoration: underline dashed; text-underline-offset: 3px; cursor: pointer; }
+a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: not-allowed; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .primary { color: #fff; background: #2354ad; border-color: #2354ad; }

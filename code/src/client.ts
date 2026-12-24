@@ -1559,6 +1559,24 @@ function wire(): void {
     }
     presenterKeys(event);
   });
+  document.addEventListener('click', event => {
+    const anchor = (event.target as Element | null)?.closest('a');
+    if (!anchor) return;
+    if (anchor.classList.contains('slide-invalid-link')) {
+      event.preventDefault();
+      return;
+    }
+    const targetId = anchor.dataset.slideJump;
+    if (!targetId) return;
+    event.preventDefault();
+    if (page === 'presentation' && session) {
+      if (session.snapshot.stage.slides.some(item => item.id === targetId)) {
+        void sendEvent('jump', { slideId: targetId });
+      }
+    } else if (page === 'editor' && compiled?.slides.some(item => item.id === targetId)) {
+      selectSlide(targetId);
+    }
+  });
   window.addEventListener('beforeunload', event => {
     if (isDirty() || session) { event.preventDefault(); event.returnValue = ''; }
   });

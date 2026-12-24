@@ -13,6 +13,10 @@ if (!status || !frame || !stage || !(ink instanceof SVGSVGElement) || !mask) {
   throw new Error('Audience view is incomplete');
 }
 const view = { status, frame, stage, ink, mask };
+view.stage.addEventListener('click', event => {
+  const link = (event.target as Element | null)?.closest('a[data-slide-jump], a.slide-invalid-link');
+  if (link) event.preventDefault();
+});
 const sessionId = new URL(location.href).searchParams.get('session');
 const key = decodeURIComponent(location.hash.slice(1));
 let previous: Snapshot | null = null;

@@ -6,6 +6,7 @@ import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github.css';
 import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { parseChart, safeMermaid, type ChartData } from './fence-validation';
+import { parseSlideLink } from './slide-link';
 import { metadataPositions } from './slide-options';
 import { defaultMonoFontStack, defaultSansFontStack, validFontFamily } from './font-family';
 
@@ -278,11 +279,13 @@ md.renderer.rules.component_open = (tokens, index) => {
   }
   if (name === 'Panels') return '<div class="showcase-panels">';
   if (name === 'Panel') {
-    const href = meta.href && /^https?:\/\/[^\s"<>{}]+$/i.test(meta.href) ? meta.href : '';
-    const linkHtml = href
-      ? ` <span class="panel-sep">—</span> <a href="${escapeHtml(href)}" rel="noopener noreferrer" target="_blank">${escapeHtml(meta.link || href)}</a>`
-      : '';
-    const headerHtml = meta.title || href
+    const parsedHref = meta.href ? parseSlideLink(meta.href) : { kind: 'invalid' as const };
+    const linkHtml = parsedHref.kind === 'external'
+      ? ` <span class="panel-sep">—</span> <a href="${escapeHtml(parsedHref.href)}" rel="noopener noreferrer" target="_blank">${escapeHtml(meta.link || parsedHref.href)}</a>`
+      : parsedHref.kind === 'slide'
+        ? ` <span class="panel-sep">—</span> <a class="slide-jump-link" data-slide-jump="${escapeHtml(parsedHref.slideId)}" href="${escapeHtml(parsedHref.href)}">${escapeHtml(meta.link || parsedHref.href)}</a>`
+        : '';
+    const headerHtml = meta.title || linkHtml
       ? `<header class="panel-header">${meta.title ? `<strong>${escapeHtml(meta.title)}</strong>` : ''}${linkHtml}</header>`
       : '';
     return `<section class="showcase-panel">${headerHtml}<div class="panel-body">`;
@@ -387,9 +390,22 @@ md.renderer.rules.badge_pill = (tokens, index) => {
   const tone = (meta as { tone?: string } | null)?.tone || 'blue';
   return `<span class="ui-badge" data-tone="${escapeHtml(tone)}">${md.renderInline(content)}</span>`;
 };
-md.renderer.rules.link_open = (tokens, index, options, env, self) => {
-  tokens[index].attrSet('rel', 'noopener noreferrer');
-  tokens[index].attrSet('target', '_blank');
+md.renderer.rules.link_open = (tokens, index, options, _env, self) => {
+  const rawHref = String(tokens[index].attrGet('href') ?? '');
+  const parsed = parseSlideLink(rawHref);
+  if (parsed.kind === 'slide') {
+    tokens[index].attrSet('href', parsed.href);
+    tokens[index].attrSet('data-slide-jump', parsed.slideId);
+    tokens[index].attrSet('class', 'slide-jump-link');
+  } else if (parsed.kind === 'external') {
+    tokens[index].attrSet('href', parsed.href);
+    tokens[index].attrSet('rel', 'noopener noreferrer');
+    tokens[index].attrSet('target', '_blank');
+  } else {
+    tokens[index].attrSet('href', '#');
+    tokens[index].attrSet('aria-disabled', 'true');
+    tokens[index].attrSet('class', 'slide-invalid-link');
+  }
   return self.renderToken(tokens, index, options);
 };
 md.inline.ruler.before('escape', 'math_inline', (state, silent) => {
@@ -443,6 +459,7 @@ export function markdown(source: string, assetBase?: string, assetMap?: Record<s
   const element = document.createElement('div');
   element.className = 'slide-markdown';
   element.innerHTML = DOMPurify.sanitize(md.render(source, { assetBase, assetMap }), {
+    ADD_ATTR: ['target', 'data-slide-jump'],
     FORBID_TAGS: ['iframe', 'object', 'form', 'script', 'style'],
   });
   if (assetMap) {

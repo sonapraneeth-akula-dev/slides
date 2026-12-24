@@ -4,6 +4,7 @@ import { compileDeck, type Compilation } from './deck';
 import { parseChart, safeMermaid } from './fence-validation';
 import { hasSymlink, libraryRoot } from './library';
 import { parseAssetReference, sampleImageReference } from './sample-image-reference';
+import { parseSlideLink } from './slide-link';
 
 export interface LintDiagnostic {
   line: number;
@@ -72,6 +73,8 @@ export async function lintDeck(
   if (!compilation.deck) return { compilation, diagnostics };
 
   const imagePattern = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  const linkPattern = /(?<!!)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  const knownSlideIds = new Set(compilation.deck.slides.map(item => item.id));
 
   for (const slide of compilation.deck.slides) {
     const directiveLine = ranges.find(range => range.id === slide.id)?.startLine ?? slide.items[0]?.line ?? 1;
@@ -249,6 +252,32 @@ export async function lintDeck(
               sourceSpan: spanForLine(lines, item.line, col),
             });
           }
+        }
+      }
+      for (const match of strippedCode.matchAll(linkPattern)) {
+        const href = match[2];
+        const col = (match.index ?? 0) + 1;
+        const parsed = parseSlideLink(href);
+        if (parsed.kind === 'slide' && !knownSlideIds.has(parsed.slideId)) {
+          diagnostics.push({
+            line: item.line,
+            column: col,
+            severity: 'warning',
+            code: 'SLIDE_LINK_UNKNOWN',
+            message: `Slide link "${href}" targets unknown slide "${parsed.slideId}"`,
+            slideId: slide.id,
+            sourceSpan: spanForLine(lines, item.line, col),
+          });
+        } else if (parsed.kind === 'invalid') {
+          diagnostics.push({
+            line: item.line,
+            column: col,
+            severity: 'warning',
+            code: 'LINK_DISALLOWED',
+            message: `Disallowed or malformed link "${href}" (use https://, http://, mailto:, or #slide-id)`,
+            slideId: slide.id,
+            sourceSpan: spanForLine(lines, item.line, col),
+          });
         }
       }
     }
