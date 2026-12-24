@@ -1057,9 +1057,9 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .stage .slide-content { padding: var(--slide-padding-top, 0%) var(--slide-padding-right, 0%) var(--slide-padding-bottom, 0%) var(--slide-padding-left, 0%); }
 .stage .slide-markdown > :is(h1, h2, h3) { text-align: var(--heading-align, left); }
 .stage a { color: var(--slide-accent); }
-.stage blockquote { margin-inline: 0; padding-left: 1em; border-left: 4px solid var(--slide-accent); }
+.stage blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 4px solid var(--slide-accent); }
 .stage table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-.stage td, .stage th { padding: .4em .6em; border: 1px solid var(--slide-muted); text-align: left; }
+.stage td, .stage th { padding: .4em .6em; border: 1px solid var(--slide-muted); text-align: start; }
 .stage :is(td, th)[data-align="center"] { text-align: center; }
 .stage :is(td, th)[data-align="right"] { text-align: right; }
 .stage thead th { font-weight: 800; color: var(--slide-text); background: color-mix(in srgb, var(--table-accent, var(--slide-accent)) 16%, var(--slide-surface)); }
@@ -1083,7 +1083,7 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .stage[data-layout="three-columns"] .slide-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stage[data-layout="picture-text"] .slide-columns { grid-template-columns: 1.2fr 1fr; }
 .slide-column { min-width: 0; }
-.slide-reveal { border-left: 3px solid var(--slide-accent); padding-left: .8em; }
+.slide-reveal { border-inline-start: 3px solid var(--slide-accent); padding-inline-start: .8em; }
 .slide-reveal[data-reveal-effect="fade-up"][data-reveal-current="true"] { animation: reveal-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .slide-reveal[data-reveal-effect="scale"][data-reveal-current="true"] { animation: reveal-scale-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: left center; }
 .slide-reveal[data-reveal-effect="highlight"] { padding: .35em .8em; background: color-mix(in srgb, var(--slide-accent) 7%, var(--slide-surface)); transition: background-color 220ms ease; }
@@ -1176,7 +1176,8 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .stage[data-accent-bar]::before {
   content: '';
   position: absolute;
-  inset: 0 auto 0 0;
+  inset-block: 0;
+  inset-inline-start: 0;
   width: 1.1%;
   background: var(--accent-bar-color, #0d9488);
   pointer-events: none;

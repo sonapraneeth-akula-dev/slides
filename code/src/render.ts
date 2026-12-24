@@ -14,7 +14,7 @@ import { isValidIconName, renderIconHtml } from './icons';
 import { matchSupOrSub } from './inline-format';
 import { parseSlideLink } from './slide-link';
 import { parseCellSpanDirective, parseTableFence, renderTableFenceHtml } from './table-fence';
-import { backgroundStyles, isDarkTheme, metadataPositions, parseTypographySpacing, resolveAspectRatio, resolveTransition, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
+import { backgroundStyles, isDarkTheme, metadataPositions, parseTypographySpacing, resolveAspectRatio, resolveTextDirection, resolveTransition, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
 import { buildMasterFontFaceCss, defaultMonoFontStack, defaultSansFontStack, effectiveRoleFontFamily, fontRoles } from './font-family';
 
 export { parseChart, safeMermaid, type ChartData, type DocumentMeta };
@@ -33,6 +33,7 @@ export interface Slide {
   backgroundScrim?: number;
   transition?: string;
   duration?: number;
+  dir?: string;
   lineHeight?: number;
   paragraphGap?: number;
   letterSpacing?: number;
@@ -1184,8 +1185,11 @@ function setAppearance(host: HTMLElement, stage: Stage, slide?: Slide): void {
   host.style.setProperty('--bodySize-scale', String(bodyScale));
   host.style.setProperty('--headingSize-scale', String(size('headingSize', 80) / bodyScale));
   host.style.setProperty('--codeSize-scale', String(size('codeSize', 32) / bodyScale));
+  const effectiveDir = resolveTextDirection(slide?.dir, stage.master?.dir);
+  host.dir = effectiveDir;
+  const defaultHeadingAlign = effectiveDir === 'ltr' ? 'left' : 'start';
   host.style.setProperty('--heading-align', ['left', 'center', 'right'].includes(String(stage.master?.headingPlacement))
-    ? String(stage.master.headingPlacement) : 'left');
+    ? String(stage.master.headingPlacement) : defaultHeadingAlign);
   const lineHeight = parseTypographySpacing('lineHeight', slide?.lineHeight ?? stage.master?.lineHeight);
   if (lineHeight !== null) host.style.setProperty('--slide-line-height', String(lineHeight));
   else host.style.removeProperty('--slide-line-height');

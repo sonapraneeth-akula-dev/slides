@@ -1,10 +1,10 @@
-import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideSpacing, setSlideTheme, setSlideTransition, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideDir, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideSpacing, setSlideTheme, setSlideTransition, setTheme, themeNames, type DocumentMetaField } from './source-edit';
 import { builtInTemplates, type DeckTemplateOption } from './templates';
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage, drawViewport } from './stage-view';
 import { DEFAULT_MAGNIFIER_VIEWPORT, panMagnifier, stepMagnifierZoom, type MagnifierViewport } from './magnifier';
 import { masterSamples } from './master-samples';
-import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, transitionPresets, typographySpacingSpecs, type MetadataKey, type TypographySpacingKey } from './slide-options';
+import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, textDirections, transitionPresets, typographySpacingSpecs, type MetadataKey, type TypographySpacingKey } from './slide-options';
 import { preferredScrollBehavior } from './a11y';
 import { validFontFamily } from './font-family';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
@@ -950,6 +950,20 @@ async function updatePreview(): Promise<void> {
       });
       slideTransitionLabel.append(slideTransitionSelect);
       fields.append(slideTransitionLabel);
+      const slideDirLabel = document.createElement('label');
+      slideDirLabel.textContent = 'Direction';
+      const slideDirSelect = document.createElement('select');
+      slideDirSelect.setAttribute('aria-label', `Text direction override for slide ${slide.index + 1}`);
+      slideDirSelect.add(new Option('Inherit master direction', ''));
+      for (const dir of textDirections) slideDirSelect.add(new Option(dir.toUpperCase(), dir));
+      slideDirSelect.value = slide.dir || '';
+      slideDirSelect.disabled = !canEditPreview();
+      slideDirSelect.addEventListener('change', () => {
+        try { editSource(setSlideDir(sourceInput.value, slide.id, slideDirSelect.value || undefined)); }
+        catch (error) { errorNotice(error); }
+      });
+      slideDirLabel.append(slideDirSelect);
+      fields.append(slideDirLabel);
       for (const [spacingKey, spacingTitle, spacingPlaceholder] of [
         ['lineHeight', 'Line height', '1.42'],
         ['paragraphGap', 'Paragraph gap (em)', '0.6'],
@@ -1269,6 +1283,7 @@ const masterFields: MasterField[] = [
   { section: 'Body', name: 'bodyFont', label: 'Body font', type: 'font' },
   { section: 'Body', name: 'bodyFontFile', label: 'Embedded body asset', type: 'text' },
   { section: 'Body', name: 'bodySize', label: 'Body size', type: 'number', min: 12, max: 120, fallback: '32' },
+  { section: 'Body', name: 'dir', label: 'Text direction', type: 'select', fallback: 'ltr' },
   { section: 'Body', name: 'lineHeight', label: 'Line height', type: 'decimal', min: 1, max: 2.4, step: '0.05', placeholder: '1.42' },
   { section: 'Body', name: 'paragraphGap', label: 'Paragraph gap (em)', type: 'decimal', min: 0, max: 3, step: '0.05', placeholder: 'Default' },
   { section: 'Body', name: 'letterSpacing', label: 'Letter spacing (em)', type: 'decimal', min: -0.1, max: 0.3, step: '0.01', placeholder: '0' },
@@ -1332,6 +1347,7 @@ function openSettings(): void {
         const options = field.name === 'theme' ? themeNames.map(name => [name, name])
           : field.name === 'aspectRatio' ? aspectRatios.map(ratio => [ratio, aspectRatioSpecs[ratio].label])
           : field.name === 'transition' ? transitionPresets.map(preset => [preset, preset])
+          : field.name === 'dir' ? [['ltr', 'LTR (Left to Right)'], ['rtl', 'RTL (Right to Left)'], ['auto', 'Auto (BiDi)']]
           : field.name === 'background' ? backgroundStyles.map(style => [style, style])
           : field.name === 'headingPlacement' ? [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]
           : [
