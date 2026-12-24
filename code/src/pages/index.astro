@@ -29,6 +29,10 @@ import '../styles.css';
               <button type="button" data-view="split"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M12 3v18"/></svg>Split</button>
               <button type="button" data-view="preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Preview</button>
             </div>
+            <div class="history-buttons" role="group" aria-label="Edit history">
+              <button type="button" id="editor-undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+              <button type="button" id="editor-redo" title="Redo (Ctrl+Y)" disabled>Redo</button>
+            </div>
             <button type="button" id="save" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2h15l3 3v17H3zM7 2v7h10V2M6 22v-9h12v9"/></svg>Save</button>
             <button type="button" id="present" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="m10 7 5 4-5 4zm2 10v5m-5 0h10"/></svg>Present</button>
             <details class="export-menu"><summary>Export</summary><div class="export-options">
@@ -142,10 +146,12 @@ import '../styles.css';
           <div id="presentation-tools" class="toolbar" role="toolbar" aria-label="Presentation tools">
             <button type="button" data-tool="pen" aria-pressed="false">Pen</button>
             <button type="button" data-tool="highlighter" aria-pressed="false">Highlighter</button>
+            <button type="button" data-tool="eraser" aria-pressed="false">Eraser</button>
             <button type="button" data-tool="laser" aria-pressed="false">Laser</button>
             <label>Ink color <input id="ink-color" type="color" value="#e11d48" /></label>
             <label>Width <input id="ink-width" type="range" min="2" max="16" value="5" /></label>
             <button type="button" id="undo">Undo ink</button>
+            <button type="button" id="redo" disabled>Redo ink</button>
             <button type="button" id="clear">Clear ink</button>
             <span class="tool-divider"></span>
             <button type="button" id="blank" aria-pressed="false">Blank canvas</button>
@@ -235,7 +241,7 @@ import '../styles.css';
     </dialog>
     <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title">
       <h2 id="shortcuts-title">Presenter shortcuts</h2>
-      <p>Space, Page Down: next · Page Up, Backspace: previous · Arrow keys: navigate tree · B: blackout · C: blank canvas · D: pen · H: highlighter · L: laser · Escape: exit tool · Ctrl/⌘+Z: undo ink.</p>
+      <p>Space, Page Down: next · Page Up, Backspace: previous · Arrow keys: navigate tree · B: blackout · C: blank canvas · D: pen · H: highlighter · E: eraser · L: laser · Escape: exit tool · Ctrl/⌘+Z: undo ink · Ctrl/⌘+Y: redo ink.</p>
       <button type="button" data-close="shortcuts-dialog">Close</button>
     </dialog>
     <script>import '../client.ts';</script>

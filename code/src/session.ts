@@ -5,6 +5,7 @@ import { createAudienceAssetLookup, readPublicDistAsset } from './runtime-assets
 import { assetResponse, readDeckAsset, sampleImageResponse } from './sample-image';
 import { sampleImageUrl } from './sample-image-reference';
 import { audienceProjection, playableDeck, referencedAssets, type Deck } from './deck';
+import { findEraseStrokeIndex } from './history';
 import { LibraryError, openDeck } from './library';
 import { publicSnapshot } from './presentation-model';
 
@@ -17,7 +18,7 @@ export interface Talk {
   id: string; localKey: string; assetToken: string; deckId: string; revision: string; deck: Deck; notes: Record<string, string[]>;
   assets: Map<string, { bytes: Uint8Array<ArrayBuffer>; mime: string }>;
   slideId: string; step: number; sequence: number; started: number;
-  marks: Mark[]; blackout: boolean; canvas: boolean; laser: { x: number; y: number } | null;
+  marks: Mark[]; undoneMarks: Mark[]; blackout: boolean; canvas: boolean; laser: { x: number; y: number } | null;
   localClients: Set<{ client: SseClient; assetBase: string }>;
   presenterClients: Set<SseClient>;
   share?: {
@@ -116,7 +117,7 @@ export async function createTalk(deckId: string, revision: string): Promise<Talk
   const talk: Talk = {
     id: randomUUID(), localKey: randomBytes(32).toString('base64url'), assetToken: randomBytes(24).toString('base64url'),
     deckId, revision, deck, assets, notes: Object.fromEntries(deck.slides.map(slide => [slide.id, slide.notes])),
-    slideId: first.id, step: 0, sequence: 0, started: Date.now(), marks: [], blackout: false, canvas: false, laser: null,
+    slideId: first.id, step: 0, sequence: 0, started: Date.now(), marks: [], undoneMarks: [], blackout: false, canvas: false, laser: null,
     localClients: new Set(), presenterClients: new Set(),
   };
   talks.set(talk.id, talk);
@@ -145,6 +146,7 @@ export function publicState(talk: Talk) {
     stage: audienceProjection(talk.deck, talk.slideId, talk.step),
     overlay: {
       marks: talk.marks.filter(mark => mark.slideId === talk.slideId && mark.step <= talk.step),
+      canRedo: talk.undoneMarks.some(mark => mark.slideId === talk.slideId && mark.step <= talk.step),
       blackout: talk.blackout, canvas: talk.canvas, laser: talk.laser,
     },
     resources: [], mediaState: {}
@@ -221,11 +223,36 @@ export function event(talk: Talk, data: Record<string, unknown>) {
     }
     if (talk.marks.length >= 500) throw new LibraryError(422, 'Mark limit reached');
     talk.marks.push({ slideId: talk.slideId, step: talk.step, tool: m.tool === 'highlighter' ? 'highlight' : 'pen', color: m.color, width: m.width, points: m.points });
+    talk.undoneMarks = talk.undoneMarks.filter(item => item.slideId !== talk.slideId);
   } else if (data.action === 'undo') {
-    const last = talk.marks.findLastIndex(mark => mark.slideId === talk.slideId);
-    if (last >= 0) talk.marks.splice(last, 1);
+    const last = talk.marks.findLastIndex(mark => mark.slideId === talk.slideId && mark.step <= talk.step);
+    if (last >= 0) {
+      const [removed] = talk.marks.splice(last, 1);
+      talk.undoneMarks.push(removed);
+    }
+  } else if (data.action === 'redo') {
+    const lastUndone = talk.undoneMarks.findLastIndex(mark => mark.slideId === talk.slideId && mark.step <= talk.step);
+    if (lastUndone >= 0) {
+      const [restored] = talk.undoneMarks.splice(lastUndone, 1);
+      talk.marks.push(restored);
+    }
+  } else if (data.action === 'erase') {
+    const pt = data.point;
+    if (!pt || typeof pt !== 'object' || Array.isArray(pt)) throw new LibraryError(400, 'Invalid erase coordinates');
+    const coords = pt as Record<string, unknown>;
+    if (typeof coords.x !== 'number' || typeof coords.y !== 'number' ||
+        !Number.isFinite(coords.x) || !Number.isFinite(coords.y) ||
+        coords.x < 0 || coords.x > 1 || coords.y < 0 || coords.y > 1) {
+      throw new LibraryError(400, 'Invalid erase coordinates');
+    }
+    const targetIdx = findEraseStrokeIndex(talk.marks, talk.slideId, talk.step, { x: coords.x, y: coords.y });
+    if (targetIdx >= 0) {
+      const [erased] = talk.marks.splice(targetIdx, 1);
+      talk.undoneMarks.push(erased);
+    }
   } else if (data.action === 'clear') {
     talk.marks = talk.marks.filter(mark => mark.slideId !== talk.slideId);
+    talk.undoneMarks = talk.undoneMarks.filter(mark => mark.slideId !== talk.slideId);
   } else throw new LibraryError(400, 'Unknown presentation action');
   if (['next', 'previous', 'jump', 'parent', 'left', 'right', 'up', 'down', 'mode'].includes(String(data.action))) {
     talk.laser = null;

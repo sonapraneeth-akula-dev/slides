@@ -5,6 +5,7 @@ import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
 import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, type MetadataKey } from './slide-options';
 import { validFontFamily } from './font-family';
+import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
 import { consumeEventStream } from './sse';
@@ -55,8 +56,13 @@ let session: SessionResponse | null = null;
 let sharing = false;
 let shareUrl = '';
 let shareViewers: Viewer[] = [];
-let tool: 'pen' | 'highlighter' | 'laser' | null = null;
+let tool: 'pen' | 'highlighter' | 'eraser' | 'laser' | null = null;
 let drawing: { points: Array<{ x: number; y: number }>; pointer: number } | null = null;
+let erasingPointerId: number | null = null;
+let lastEraseSent = 0;
+let editorHistory: HistoryState<string> = createHistory('');
+let historyDebounce: ReturnType<typeof setTimeout> | undefined;
+let applyingHistory = false;
 let eventPending = false;
 let timerState: PresenterTimerState = createTimerState(0);
 let pollTicks = 0;
@@ -314,6 +320,9 @@ async function openDeck(id: string): Promise<void> {
     sourceInput.value = result.text;
     savedText = sourceInput.value;
     lastRenamableSource = savedText;
+    clearTimeout(historyDebounce);
+    editorHistory = createHistory(savedText);
+    updateHistoryButtons();
     revision = result.revision;
     compiled = result.deck;
     outlineCollapsed.clear();
@@ -862,10 +871,45 @@ function updateEditor(): void {
     ? 'Plain-text paragraphs can be edited here'
     : 'Preview edits paused until source is valid and current';
 }
+function updateHistoryButtons(): void {
+  $<HTMLButtonElement>('editor-undo').disabled = !canUndo(editorHistory);
+  $<HTMLButtonElement>('editor-redo').disabled = !canRedo(editorHistory);
+}
+function applyEditorHistory(direction: 'undo' | 'redo'): void {
+  clearTimeout(historyDebounce);
+  if (sourceInput.value !== editorHistory.present) {
+    editorHistory = pushHistory(editorHistory, sourceInput.value);
+  }
+  const nextState = direction === 'undo' ? undoHistory(editorHistory) : redoHistory(editorHistory);
+  if (nextState === editorHistory) {
+    updateHistoryButtons();
+    return;
+  }
+  editorHistory = nextState;
+  updateHistoryButtons();
+  applyingHistory = true;
+  try {
+    sourceInput.value = editorHistory.present;
+    sourceInput.dispatchEvent(new Event('input', { bubbles: true }));
+  } finally {
+    applyingHistory = false;
+  }
+}
 function editSource(value: string): void {
   if (value === sourceInput.value) return;
-  sourceInput.value = value;
-  sourceInput.dispatchEvent(new Event('input', { bubbles: true }));
+  clearTimeout(historyDebounce);
+  if (sourceInput.value !== editorHistory.present) {
+    editorHistory = pushHistory(editorHistory, sourceInput.value);
+  }
+  editorHistory = pushHistory(editorHistory, value);
+  updateHistoryButtons();
+  applyingHistory = true;
+  try {
+    sourceInput.value = value;
+    sourceInput.dispatchEvent(new Event('input', { bubbles: true }));
+  } finally {
+    applyingHistory = false;
+  }
 }
 function scheduleCompile(): void {
   const generation = ++compileGeneration;
@@ -1269,6 +1313,7 @@ function drawPresenter(): void {
   $('blank').setAttribute('aria-pressed', String(overlayMode(snapshot.overlay?.mode) === 'canvas'));
   $('blackout').setAttribute('aria-pressed', String(overlayMode(snapshot.overlay?.mode) === 'blackout'));
   $('undo').toggleAttribute('disabled', !snapshot.overlay?.strokes?.length);
+  $('redo').toggleAttribute('disabled', !snapshot.overlay?.canRedo);
   $('clear').toggleAttribute('disabled', !snapshot.overlay?.strokes?.length);
   $('save-annotations').toggleAttribute('disabled', !session.hasMarks && !snapshot.overlay?.strokes?.length);
   text('share-info', sharing
@@ -1441,6 +1486,11 @@ function presenterKeys(event: KeyboardEvent): void {
   }
   if (event.target instanceof HTMLElement && (event.target.closest('input, textarea, select, button, [contenteditable]'))) return;
   const shortcut = event.key;
+  if ((event.ctrlKey || event.metaKey) && (shortcut.toLowerCase() === 'y' || (event.shiftKey && shortcut.toLowerCase() === 'z'))) {
+    event.preventDefault();
+    void sendEvent('redo');
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && shortcut.toLowerCase() === 'z') {
     event.preventDefault();
     void sendEvent('undo');
@@ -1458,6 +1508,7 @@ function presenterKeys(event: KeyboardEvent): void {
   else if (shortcut.toLowerCase() === 'c') void sendEvent('mode', { mode: overlayMode(session?.snapshot.overlay?.mode) === 'canvas' ? 'normal' : 'canvas' });
   else if (shortcut.toLowerCase() === 'd') toggleTool('pen');
   else if (shortcut.toLowerCase() === 'h') toggleTool('highlighter');
+  else if (shortcut.toLowerCase() === 'e') toggleTool('eraser');
   else if (shortcut.toLowerCase() === 'l') toggleTool('laser');
   else if (shortcut === 'Escape') toggleTool(null);
 }
@@ -1600,6 +1651,13 @@ function wire(): void {
       }
     } catch (error) { errorNotice(error); }
     if (hasUniqueSlideIds(sourceInput.value)) lastRenamableSource = sourceInput.value;
+    if (!applyingHistory) {
+      clearTimeout(historyDebounce);
+      historyDebounce = setTimeout(() => {
+        editorHistory = pushHistory(editorHistory, sourceInput.value);
+        updateHistoryButtons();
+      }, 350);
+    }
     updateSaveButton();
     scheduleCompile();
     scheduleSave();
@@ -1676,7 +1734,10 @@ function wire(): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
     button.addEventListener('click', () => toggleTool(button.dataset.tool as typeof tool));
   }
+  $('editor-undo').addEventListener('click', () => applyEditorHistory('undo'));
+  $('editor-redo').addEventListener('click', () => applyEditorHistory('redo'));
   $('undo').addEventListener('click', () => { void sendEvent('undo'); });
+  $('redo').addEventListener('click', () => { void sendEvent('redo'); });
   $('clear').addEventListener('click', () => { void sendEvent('clear'); });
   for (const [id, mode] of [['blank', 'canvas'], ['blackout', 'blackout']]) {
     $(id).addEventListener('click', () => {
@@ -1692,6 +1753,13 @@ function wire(): void {
     if (page !== 'presentation' || event.button !== 0 || !tool || eventPending) return;
     if (tool === 'laser') return;
     event.preventDefault();
+    if (tool === 'eraser') {
+      erasingPointerId = event.pointerId;
+      frame.setPointerCapture(event.pointerId);
+      lastEraseSent = Date.now();
+      void sendEvent('erase', { point: point(event) });
+      return;
+    }
     drawing = { points: [point(event)], pointer: event.pointerId };
     frame.setPointerCapture(event.pointerId);
   });
@@ -1705,6 +1773,10 @@ function wire(): void {
       laser.style.top = `${position.y * 100}%`;
       sendPointer(position);
     }
+    if (tool === 'eraser' && erasingPointerId === event.pointerId && !eventPending && Date.now() - lastEraseSent >= 60) {
+      lastEraseSent = Date.now();
+      void sendEvent('erase', { point: point(event) });
+    }
     if (drawing?.pointer === event.pointerId && drawing.points.length < 2000) drawing.points.push(point(event));
   });
   frame.addEventListener('pointerleave', () => {
@@ -1712,6 +1784,7 @@ function wire(): void {
     if (tool === 'laser') sendPointer(null, true);
   });
   frame.addEventListener('pointerup', event => {
+    if (erasingPointerId === event.pointerId) erasingPointerId = null;
     if (!drawing || drawing.pointer !== event.pointerId) return;
     const points = drawing.points;
     drawing = null;
@@ -1723,7 +1796,7 @@ function wire(): void {
     };
     void sendEvent('stroke', { stroke });
   });
-  frame.addEventListener('pointercancel', () => { drawing = null; });
+  frame.addEventListener('pointercancel', () => { drawing = null; erasingPointerId = null; });
   $('local-audience').addEventListener('click', () => {
     if (!session) return;
     window.open(`/audience/?session=${encodeURIComponent(session.sessionId)}#${encodeURIComponent(session.localKey)}`, '_blank', 'noopener');
@@ -1800,6 +1873,22 @@ function wire(): void {
     if (alreadyStopped) notify('Presentation is no longer active. Returned to the editor.');
   });
   document.addEventListener('keydown', event => {
+    if (page === 'editor' && (event.ctrlKey || event.metaKey) && !event.altKey) {
+      const lower = event.key.toLowerCase();
+      const inOtherInput = event.target instanceof HTMLElement &&
+        event.target !== sourceInput &&
+        Boolean(event.target.closest('input, select, [contenteditable]'));
+      if (!inOtherInput && (lower === 'y' || (event.shiftKey && lower === 'z'))) {
+        event.preventDefault();
+        applyEditorHistory('redo');
+        return;
+      }
+      if (!inOtherInput && !event.shiftKey && lower === 'z') {
+        event.preventDefault();
+        applyEditorHistory('undo');
+        return;
+      }
+    }
     if (page === 'editor' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
       if (event.key.toLowerCase() === 'b') {
         event.preventDefault();

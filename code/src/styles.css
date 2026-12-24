@@ -81,9 +81,9 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 #editor-actions label { display: flex; align-items: center; gap: 8px; padding-left: 12px; border-right: 1px solid #bbc7d6; white-space: nowrap; }
 #theme { min-width: 145px; border: 0; border-radius: 0; }
 .editor-buttons { display: inline-flex; align-items: stretch; border: 1px solid #bbc7d6; border-radius: 0; background: #fff; }
-.view-buttons { display: inline-flex; }
+.view-buttons, .history-buttons { display: inline-flex; }
 .editor-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.editor-buttons > button, .view-buttons button { border: 0; border-right: 1px solid #bbc7d6; border-radius: 0; }
+.editor-buttons > button, .view-buttons button, .history-buttons button { border: 0; border-right: 1px solid #bbc7d6; border-radius: 0; }
 .editor-buttons > button:first-child { border-radius: 0; }
 .editor-buttons > button:last-child { border-right: 0; border-radius: 0; }
 .editor-buttons button:hover:not(:disabled):not(.primary):not(.danger) { background: #f5f8fd; }
@@ -1038,7 +1038,7 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .presentation-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: calc(100dvh - 54px); background: #172237; color: #f5f7fc; }
 .presentation-main { min-width: 0; padding: clamp(12px, 2vw, 26px); }
 .stage-frame { position: relative; width: 100%; aspect-ratio: var(--slide-aspect, 16 / 9); container-type: inline-size; background: #fff; color: #1b1f24; }
-.stage-frame[data-tool="pen"], .stage-frame[data-tool="highlighter"] { touch-action: none; cursor: crosshair; }
+.stage-frame[data-tool="pen"], .stage-frame[data-tool="highlighter"], .stage-frame[data-tool="eraser"] { touch-action: none; cursor: crosshair; }
 .stage-frame > .stage { font-size: clamp(12px, 2vw, 32px); }
 .stage .slide-content:has(> .slide-markdown > .special-fence[data-kind="mermaid"]),
 .stage .slide-content > .slide-markdown:has(> .special-fence[data-kind="mermaid"]),

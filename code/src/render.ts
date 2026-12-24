@@ -73,7 +73,7 @@ export interface Snapshot {
   slideId: string;
   step: number;
   stage: Stage;
-  overlay: { strokes: Stroke[]; mode: unknown; laser?: PointerPosition | null };
+  overlay: { strokes: Stroke[]; canRedo?: boolean; mode: unknown; laser?: PointerPosition | null };
   ended: boolean;
 }
 

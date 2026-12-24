@@ -83,6 +83,7 @@ export interface PublicState {
   };
   overlay: {
     marks: Array<{ slideId: string; step: number; tool: 'pen' | 'highlight'; color: string; width: number; points: Array<{ x: number; y: number }> }>;
+    canRedo?: boolean;
     blackout: boolean;
     canvas: boolean;
     laser?: { x: number; y: number } | null;
@@ -104,6 +105,7 @@ function overlay(state: PublicState): Snapshot['overlay'] {
   }));
   return {
     strokes,
+    ...(state.overlay.canRedo ? { canRedo: true } : {}),
     mode: state.overlay.blackout ? 'blackout' : state.overlay.canvas ? 'canvas' : 'normal',
     laser: state.overlay.laser ?? null,
   };
