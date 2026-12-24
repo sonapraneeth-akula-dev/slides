@@ -65,6 +65,27 @@ export function renderCompilation(source: string, compilation: Compilation, asse
   };
 }
 
+export type ProjectedStageSlide = Pick<SourceSlide, 'id' | 'index' | 'layout' | 'reveals' | 'metadata'> & {
+  section?: string;
+  title?: string;
+  hideTitle?: boolean;
+  theme?: string;
+  background?: string;
+  backgroundImage?: string;
+  backgroundScrim?: number;
+  transition?: string;
+  duration?: number;
+  dir?: string;
+  lineHeight?: number;
+  paragraphGap?: number;
+  letterSpacing?: number;
+  eyebrow?: string;
+  subtitle?: string;
+  accentBar?: string;
+  revealEffects?: Record<number, string>;
+  items: Array<Pick<SlideItem, 'text' | 'step' | 'slot'>>;
+};
+
 export interface PublicState {
   schemaVersion: number;
   sessionId: string;
@@ -75,25 +96,8 @@ export interface PublicState {
     title: string;
     master: Record<string, unknown>;
     total: number;
-    slide: Pick<SourceSlide, 'id' | 'index' | 'layout' | 'reveals' | 'metadata'> & {
-      title?: string;
-      hideTitle?: boolean;
-      theme?: string;
-      background?: string;
-      backgroundImage?: string;
-      backgroundScrim?: number;
-      transition?: string;
-      duration?: number;
-      dir?: string;
-      lineHeight?: number;
-      paragraphGap?: number;
-      letterSpacing?: number;
-      eyebrow?: string;
-      subtitle?: string;
-      accentBar?: string;
-      revealEffects?: Record<number, string>;
-      items: Array<Pick<SlideItem, 'text' | 'step' | 'slot'>>;
-    };
+    slide: ProjectedStageSlide;
+    zoomSlides?: ProjectedStageSlide[];
   };
   overlay: {
     marks: Array<{ slideId: string; step: number; tool: 'pen' | 'highlight'; color: string; width: number; points: Array<{ x: number; y: number }> }>;
@@ -111,6 +115,7 @@ export interface PrivateState extends PublicState {
   notes: Record<string, string[]>;
   localKey: string;
   started: number;
+  returnSlideId?: string | null;
   hasMarks?: boolean;
   hasSavedMarks?: boolean;
 }
@@ -133,12 +138,16 @@ export function publicSnapshot(state: PublicState, assetBase?: string): Snapshot
   const slideContent = slide({
     ...current, parent: null, items: current.items.map(item => ({ ...item, line: 0 })),
   });
+  const extraZoomSlides = (state.stage.zoomSlides ?? []).map(zs => slide({
+    ...zs, parent: null, items: zs.items.map(item => ({ ...item, line: 0 })),
+  }));
   return {
     schemaVersion: state.schemaVersion, sessionId: state.sessionId, sequence: state.sequence,
     slideId: state.slideId, step: state.step,
     stage: {
       title: state.stage.title, master: state.stage.master,
-      theme: String(state.stage.master.theme ?? 'signal'), total: state.stage.total, slides: [slideContent],
+      theme: String(state.stage.master.theme ?? 'signal'), total: state.stage.total,
+      slides: [slideContent, ...extraZoomSlides],
       ...(assetBase ? { assetBase } : {}),
     },
     overlay: overlay(state), ended: false,
@@ -149,6 +158,7 @@ export function presenterSession(state: PrivateState, assetBase?: string) {
   const deck = renderDeck(state.deck, assetBase);
   return {
     sessionId: state.id, localKey: state.localKey,
+    returnSlideId: state.returnSlideId ?? null,
     hasMarks: state.hasMarks === true,
     hasSavedMarks: state.hasSavedMarks === true,
     snapshot: {

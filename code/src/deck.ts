@@ -4,6 +4,7 @@ import { validFontFamily } from './font-family';
 import { parseChartLinkedAsset } from './fence-validation';
 import { parseSlideDuration } from './kiosk';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
+import { extractZoomDirectives, resolveZoomTargetSlide } from './slide-zoom';
 
 export { layouts, type DocumentMeta };
 export type Layout = typeof layouts[number];
@@ -35,7 +36,7 @@ const metadataKeys = new Set(metadataPositions.map(position => `metadata${positi
 const allowedMetadata = new Set(metadataValues);
 const insets = new Set(['marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']);
 // Built-in static components (rendered in render.ts); any other tag remains rejected as executable JSX/HTML.
-const staticComponents = /<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow|Table)(?:\s+[a-z]+="[^"<{}]*")*\s*>|<(?:Arrow|Stat|Icon)(?:\s+[a-z]+="[^"<{}]*")+?\s*\/>|<Mark(?:\s+note="[^"<{}]*")?\s*>|<\/Mark>|<Status(?:\s+tone="[^"<{}]*")?\s*>|<\/Status>|<Badge(?:\s+tone="[^"<{}]*")?\s*>|<\/Badge>/g;
+const staticComponents = /<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow|Table)(?:\s+[a-z]+="[^"<{}]*")*\s*>|<(?:Arrow|Stat|Icon|SlideZoom|SectionZoom)(?:\s+[a-z]+="[^"<{}]*")+?\s*\/>|<Mark(?:\s+note="[^"<{}]*")?\s*>|<\/Mark>|<Status(?:\s+tone="[^"<{}]*")?\s*>|<\/Status>|<Badge(?:\s+tone="[^"<{}]*")?\s*>|<\/Badge>/g;
 
 function attributes(raw: string): Record<string, string> | null {
   const result: Record<string, string> = {};
@@ -419,29 +420,43 @@ export function playableDeck(deck: Deck): Deck {
 export function audienceProjection(deck: Deck, slideId: string, step: number) {
   const slide = deck.slides.find(item => item.id === slideId);
   if (!slide) throw new Error('Slide not found');
+  const projectSlide = (target: Slide, maxStep: number) => ({
+    id: target.id, title: target.title, number: target.number, index: target.index,
+    layout: target.layout, section: target.section, reveals: target.reveals, metadata: target.metadata,
+    ...(target.hideTitle ? { hideTitle: true } : {}),
+    ...(target.theme ? { theme: target.theme } : {}),
+    ...(target.background ? { background: target.background } : {}),
+    ...(target.backgroundImage ? { backgroundImage: target.backgroundImage } : {}),
+    ...(target.backgroundScrim !== undefined ? { backgroundScrim: target.backgroundScrim } : {}),
+    ...(target.transition ? { transition: target.transition } : {}),
+    ...(target.duration !== undefined ? { duration: target.duration } : {}),
+    ...(target.dir ? { dir: target.dir } : {}),
+    ...(target.lineHeight !== undefined ? { lineHeight: target.lineHeight } : {}),
+    ...(target.paragraphGap !== undefined ? { paragraphGap: target.paragraphGap } : {}),
+    ...(target.letterSpacing !== undefined ? { letterSpacing: target.letterSpacing } : {}),
+    ...(target.eyebrow ? { eyebrow: target.eyebrow } : {}),
+    ...(target.subtitle ? { subtitle: target.subtitle } : {}),
+    ...(target.accentBar ? { accentBar: target.accentBar } : {}),
+    ...(target.revealEffects ? { revealEffects: target.revealEffects } : {}),
+    items: target.items.filter(item => item.step <= maxStep).map(({ text, step: itemStep, slot }) => ({ text, step: itemStep, slot })),
+  });
+  const visibleItems = slide.items.filter(item => item.step <= step);
+  const zoomTargetIds = new Set<string>();
+  for (const item of visibleItems) {
+    for (const dir of extractZoomDirectives(item.text)) {
+      const resolved = resolveZoomTargetSlide(deck.slides, dir.kind, dir.target);
+      if (resolved && resolved.id !== slide.id && !resolved.hidden) zoomTargetIds.add(resolved.id);
+    }
+  }
+  const zoomSlides = [...zoomTargetIds]
+    .map(id => deck.slides.find(s => s.id === id))
+    .filter((s): s is Slide => Boolean(s))
+    .map(s => projectSlide(s, s.reveals));
   return {
     title: deck.title,
     master: deck.master,
-    slide: {
-      id: slide.id, title: slide.title, number: slide.number, index: slide.index,
-      layout: slide.layout, reveals: slide.reveals, metadata: slide.metadata,
-      ...(slide.hideTitle ? { hideTitle: true } : {}),
-      ...(slide.theme ? { theme: slide.theme } : {}),
-      ...(slide.background ? { background: slide.background } : {}),
-      ...(slide.backgroundImage ? { backgroundImage: slide.backgroundImage } : {}),
-      ...(slide.backgroundScrim !== undefined ? { backgroundScrim: slide.backgroundScrim } : {}),
-      ...(slide.transition ? { transition: slide.transition } : {}),
-      ...(slide.duration !== undefined ? { duration: slide.duration } : {}),
-      ...(slide.dir ? { dir: slide.dir } : {}),
-      ...(slide.lineHeight !== undefined ? { lineHeight: slide.lineHeight } : {}),
-      ...(slide.paragraphGap !== undefined ? { paragraphGap: slide.paragraphGap } : {}),
-      ...(slide.letterSpacing !== undefined ? { letterSpacing: slide.letterSpacing } : {}),
-      ...(slide.eyebrow ? { eyebrow: slide.eyebrow } : {}),
-      ...(slide.subtitle ? { subtitle: slide.subtitle } : {}),
-      ...(slide.accentBar ? { accentBar: slide.accentBar } : {}),
-      ...(slide.revealEffects ? { revealEffects: slide.revealEffects } : {}),
-      items: slide.items.filter(item => item.step <= step).map(({ text, step, slot }) => ({ text, step, slot }))
-    },
+    slide: projectSlide(slide, step),
+    ...(zoomSlides.length ? { zoomSlides } : {}),
     total: deck.slides.length, step
   };
 }

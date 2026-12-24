@@ -6,6 +6,7 @@ import { isValidIconName } from './icons';
 import { hasSymlink, libraryRoot } from './library';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 import { parseSlideLink } from './slide-link';
+import { extractZoomDirectives, resolveZoomTargetSlide } from './slide-zoom';
 import { parseTableFence } from './table-fence';
 
 export interface LintDiagnostic {
@@ -315,11 +316,27 @@ export async function lintDeck(
           });
         }
       }
+      for (const zoomDir of extractZoomDirectives(item.text)) {
+        const resolved = resolveZoomTargetSlide(compilation.deck.slides, zoomDir.kind, zoomDir.target);
+        if (!resolved) {
+          diagnostics.push({
+            line: item.line,
+            column: zoomDir.index + 1,
+            severity: 'warning',
+            code: 'SLIDE_ZOOM_UNKNOWN',
+            message: zoomDir.kind === 'section'
+              ? `SectionZoom "${zoomDir.target}" does not match any slide section`
+              : `SlideZoom "${zoomDir.target}" targets an unknown slide id`,
+            slideId: slide.id,
+            sourceSpan: spanForLine(lines, item.line, zoomDir.index + 1),
+          });
+        }
+      }
       if (/^<Panels\b/.test(trimmed)) { panelsDepth++; continue; }
       if (trimmed === '</Panels>') { if (panelsDepth > 0) panelsDepth--; continue; }
       if (/^<(?:Banner|Box|Card|Split|Cards|Steps|BadgeList|Table)\b/.test(trimmed)) { structuredDepth++; continue; }
       if (/^<\/(?:Banner|Box|Card|Split|Cards|Steps|BadgeList|Table)>$/.test(trimmed)) { if (structuredDepth > 0) structuredDepth--; continue; }
-      const isComponentWrapper = /^<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Step|Panels|Panel|Split|Stack|Steps|StepItem|SectionLabel|BadgeList|BadgeRow|Table)\b.*>$/.test(trimmed) || /^<(?:Arrow|Stat|Icon)\b.*\/>$/.test(trimmed);
+      const isComponentWrapper = /^<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Step|Panels|Panel|Split|Stack|Steps|StepItem|SectionLabel|BadgeList|BadgeRow|Table)\b.*>$/.test(trimmed) || /^<(?:Arrow|Stat|Icon|SlideZoom|SectionZoom)\b.*\/>$/.test(trimmed);
       if (trimmed && flowDepth === 0 && panelsDepth === 0 && structuredDepth === 0 && !isComponentWrapper) {
         proseLines++;
         proseChars += trimmed.length;

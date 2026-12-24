@@ -18,7 +18,7 @@ export interface SseClient {
 export interface Talk {
   id: string; localKey: string; assetToken: string; deckId: string; revision: string; deck: Deck; notes: Record<string, string[]>;
   assets: Map<string, { bytes: Uint8Array<ArrayBuffer>; mime: string }>;
-  slideId: string; step: number; sequence: number; started: number;
+  slideId: string; step: number; sequence: number; started: number; returnSlideId: string | null;
   marks: Mark[]; undoneMarks: Mark[]; hasSavedMarks: boolean; blackout: boolean; canvas: boolean;
   laser: { x: number; y: number } | null;
   viewport: MagnifierViewport | null;
@@ -121,7 +121,7 @@ export async function createTalk(deckId: string, revision: string): Promise<Talk
   const talk: Talk = {
     id: randomUUID(), localKey: randomBytes(32).toString('base64url'), assetToken: randomBytes(24).toString('base64url'),
     deckId, revision, deck, assets, notes: Object.fromEntries(deck.slides.map(slide => [slide.id, slide.notes])),
-    slideId: first.id, step: 0, sequence: 0, started: Date.now(), marks: [], undoneMarks: [], hasSavedMarks: savedExists, blackout: false, canvas: false, laser: null, viewport: null,
+    slideId: first.id, step: 0, sequence: 0, started: Date.now(), returnSlideId: null, marks: [], undoneMarks: [], hasSavedMarks: savedExists, blackout: false, canvas: false, laser: null, viewport: null,
     localClients: new Set(), presenterClients: new Set(),
   };
   talks.set(talk.id, talk);
@@ -177,7 +177,7 @@ export function viewerName(value: string | null): string {
 export function privateState(talk: Talk) {
   return {
     id: talk.id, localKey: talk.localKey, deckId: talk.deckId, revision: talk.revision, deck: talk.deck,
-    notes: talk.notes, started: talk.started, hasMarks: talk.marks.length > 0, hasSavedMarks: talk.hasSavedMarks, ...publicState(talk),
+    notes: talk.notes, started: talk.started, returnSlideId: talk.returnSlideId, hasMarks: talk.marks.length > 0, hasSavedMarks: talk.hasSavedMarks, ...publicState(talk),
     share: talk.share ? { address: talk.share.address, port: talk.share.port, url: `http://${talk.share.address}:${talk.share.port}/audience/#${talk.share.key}`, reachability: 'unverified', viewers: activeViewers(talk.share.viewers) } : null
   };
 }
@@ -226,18 +226,30 @@ export function event(talk: Talk, data: Record<string, unknown>) {
     }
   } else if (data.action === 'jump') {
     if (typeof data.slideId !== 'string' || !talk.deck.slides.some(s => s.id === data.slideId)) throw new LibraryError(400, 'Unknown slide');
+    const targetSlide = talk.deck.slides.find(s => s.id === data.slideId)!;
+    if (talk.slideId !== data.slideId && !targetSlide.parent) {
+      talk.returnSlideId = talk.slideId;
+    }
     talk.slideId = data.slideId; talk.step = 0;
   } else if (data.action === 'parent') {
     const slide = talk.deck.slides.find(s => s.id === talk.slideId)!;
-    if (slide.parent) { talk.slideId = slide.parent; talk.step = 0; }
+    if (slide.parent) {
+      talk.slideId = slide.parent; talk.step = 0;
+    } else if (talk.returnSlideId && talk.deck.slides.some(s => s.id === talk.returnSlideId)) {
+      talk.slideId = talk.returnSlideId; talk.step = 0; talk.returnSlideId = null;
+    }
   } else if (['left', 'right', 'up', 'down'].includes(String(data.action))) {
     const slide = talk.deck.slides.find(s => s.id === talk.slideId)!;
     const siblings = talk.deck.slides.filter(s => s.parent === slide.parent);
     const siblingIndex = siblings.findIndex(s => s.id === slide.id);
-    const target = data.action === 'up' ? talk.deck.slides.find(s => s.id === slide.parent)
+    const target = data.action === 'up'
+      ? (talk.deck.slides.find(s => s.id === slide.parent) ?? (talk.returnSlideId ? talk.deck.slides.find(s => s.id === talk.returnSlideId) : undefined))
       : data.action === 'down' ? talk.deck.slides.find(s => s.parent === slide.id)
       : siblings[siblingIndex + (data.action === 'left' ? -1 : 1)];
-    if (target) { talk.slideId = target.id; talk.step = 0; }
+    if (target) {
+      if (data.action === 'up' && !slide.parent && target.id === talk.returnSlideId) talk.returnSlideId = null;
+      talk.slideId = target.id; talk.step = 0;
+    }
   } else if (data.action === 'mode') {
     if (!['normal', 'canvas', 'blackout'].includes(String(data.mode))) throw new LibraryError(400, 'Invalid display mode');
     talk.blackout = data.mode === 'blackout';

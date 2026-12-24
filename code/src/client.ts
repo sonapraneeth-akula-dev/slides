@@ -25,7 +25,7 @@ type LibraryEntry = {
 };
 type Diagnostic = { severity: string; message: string; code?: string; sourceSpan?: { start?: number; end?: number }; slideId?: string };
 type DeckResponse = { text: string; revision: string; deck: Deck | null; diagnostics: Diagnostic[] };
-type SessionResponse = { sessionId: string; localKey: string; hasMarks?: boolean; hasSavedMarks?: boolean; snapshot: Snapshot; notes: Record<string, string> };
+type SessionResponse = { sessionId: string; localKey: string; returnSlideId?: string | null; hasMarks?: boolean; hasSavedMarks?: boolean; snapshot: Snapshot; notes: Record<string, string> };
 type BootstrapResponse = { token: string; library: LibraryEntry[]; templates?: DeckTemplateOption[]; devMode: boolean; interfaces: string[]; initialDeckId?: string };
 type Page = 'library' | 'editor' | 'presentation';
 type View = 'source' | 'split' | 'preview';
@@ -1582,11 +1582,12 @@ function drawPresenter(): void {
   const children = slides.filter(item => item.parent === snapshot.slideId);
   const siblings = slides.filter(item => item.parent === slide?.parent);
   const siblingIndex = siblings.findIndex(item => item.id === snapshot.slideId);
+  const canReturnParent = Boolean((slide?.parent && byId.has(slide.parent)) || (session.returnSlideId && byId.has(session.returnSlideId)));
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-nav]')) {
     const direction = button.dataset.nav;
-    button.disabled = direction === 'parent' ? !slide?.parent || !byId.has(slide.parent)
+    button.disabled = direction === 'parent' ? !canReturnParent
       : direction === 'down' ? !children.length
-      : direction === 'up' ? !slide?.parent || !byId.has(slide.parent)
+      : direction === 'up' ? !canReturnParent
       : direction === 'left' ? siblingIndex <= 0 : siblingIndex >= siblings.length - 1;
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tool]')) {

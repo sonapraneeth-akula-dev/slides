@@ -13,6 +13,7 @@ import { parseChart, parseChartOrLinkedSpec, safeMermaid, type ChartData } from 
 import { isValidIconName, renderIconHtml } from './icons';
 import { matchSupOrSub } from './inline-format';
 import { parseSlideLink } from './slide-link';
+import { resolveZoomTargetSlide } from './slide-zoom';
 import { parseCellSpanDirective, parseTableFence, renderTableFenceHtml } from './table-fence';
 import { backgroundStyles, isDarkTheme, metadataPositions, parseTypographySpacing, resolveAspectRatio, resolveTextDirection, resolveTransition, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
 import { buildMasterFontFaceCss, defaultMonoFontStack, defaultSansFontStack, effectiveRoleFontFamily, fontRoles } from './font-family';
@@ -461,6 +462,33 @@ md.renderer.rules.icon_inline = (tokens, index) => {
     label: meta.label,
   });
 };
+md.inline.ruler.before('escape', 'slide_zoom_inline', (state, silent) => {
+  if (state.src.charCodeAt(state.pos) !== 0x3c) return false;
+  const match = /^<(SlideZoom|SectionZoom)((?:\s+[a-z]+="[^"<>{}]*")+)\s*\/>/.exec(state.src.slice(state.pos));
+  if (!match) return false;
+  const tag = match[1];
+  const attrs = Object.fromEntries([...match[2].matchAll(/([a-z]+)="([^"]*)"/g)].map(item => [item[1], item[2]]));
+  if (tag === 'SlideZoom' && !attrs.to) return false;
+  if (tag === 'SectionZoom' && !attrs.section && !attrs.to) return false;
+  if (!silent) {
+    const token = state.push('slide_zoom_inline', '', 0);
+    token.meta = {
+      kind: tag === 'SectionZoom' && attrs.section ? 'section' : 'slide',
+      target: (tag === 'SectionZoom' ? (attrs.section || attrs.to) : attrs.to).trim(),
+      title: attrs.title?.trim() || '',
+      tone: attrs.tone?.trim() || '',
+    };
+  }
+  state.pos += match[0].length;
+  return true;
+});
+md.renderer.rules.slide_zoom_inline = (tokens, index) => {
+  const meta = (tokens[index].meta ?? {}) as { kind: string; target: string; title: string; tone: string };
+  const toneAttr = meta.tone && ['blue', 'teal', 'green', 'amber', 'red', 'purple'].includes(meta.tone)
+    ? ` data-tone="${escapeHtml(meta.tone)}"` : '';
+  const titleAttr = meta.title ? ` data-zoom-title="${escapeHtml(meta.title)}"` : '';
+  return `<span class="slide-zoom-placeholder" data-zoom-kind="${escapeHtml(meta.kind)}" data-zoom-target="${escapeHtml(meta.target)}"${titleAttr}${toneAttr}></span>`;
+};
 md.renderer.rules.link_open = (tokens, index, options, _env, self) => {
   const rawHref = String(tokens[index].attrGet('href') ?? '');
   const parsed = parseSlideLink(rawHref);
@@ -571,7 +599,7 @@ export function markdown(source: string, assetBase?: string, assetMap?: Record<s
   const element = document.createElement('div');
   element.className = 'slide-markdown';
   element.innerHTML = DOMPurify.sanitize(md.render(source, { assetBase, assetMap }), {
-    ADD_ATTR: ['target', 'data-slide-jump', 'data-align'],
+    ADD_ATTR: ['target', 'data-slide-jump', 'data-align', 'data-zoom-kind', 'data-zoom-target', 'data-zoom-title'],
     FORBID_TAGS: ['iframe', 'object', 'form', 'script', 'style'],
   });
   enhanceMarkdownTables(element);
@@ -1235,7 +1263,57 @@ function decorateSlideHeader(container: HTMLElement, slide: Slide): void {
   }
 }
 
-export async function renderStage(host: HTMLElement, stage: Stage, slide: Slide | undefined, step: number): Promise<void> {
+async function mountSlideZooms(host: HTMLElement, stage: Stage, currentSlideId: string, zoomDepth: number): Promise<void> {
+  const placeholders = [...host.querySelectorAll<HTMLElement>('.slide-zoom-placeholder')];
+  if (!placeholders.length) return;
+  for (const placeholder of placeholders) {
+    const kind = placeholder.dataset.zoomKind === 'section' ? 'section' : 'slide';
+    const target = placeholder.dataset.zoomTarget ?? '';
+    const customTitle = placeholder.dataset.zoomTitle ?? '';
+    const tone = placeholder.dataset.tone ?? '';
+    const targetSlide = resolveZoomTargetSlide(stage.slides, kind, target);
+    if (!targetSlide || targetSlide.id === currentSlideId || zoomDepth > 0) {
+      const fallback = document.createElement('span');
+      fallback.className = 'asset-fallback';
+      fallback.textContent = targetSlide?.id === currentSlideId
+        ? `Zoom card cannot target current slide (${target})`
+        : zoomDepth > 0
+          ? (customTitle || targetSlide?.title || target)
+          : `Unknown zoom target: ${target}`;
+      placeholder.replaceWith(fallback);
+      continue;
+    }
+    const card = document.createElement('a');
+    card.className = 'slide-zoom-card slide-jump-link';
+    card.href = `#${targetSlide.id}`;
+    card.dataset.slideJump = targetSlide.id;
+    if (tone) card.dataset.tone = tone;
+    const head = document.createElement('span');
+    head.className = 'slide-zoom-head';
+    if (kind === 'section' || targetSlide.section) {
+      const badge = document.createElement('span');
+      badge.className = 'slide-zoom-section';
+      badge.textContent = kind === 'section' ? target : (targetSlide.section ?? '');
+      head.append(badge);
+    }
+    const label = document.createElement('strong');
+    label.className = 'slide-zoom-title';
+    label.textContent = customTitle || targetSlide.title || targetSlide.body.match(/^#{1,3}\s+(.+)$/m)?.[1] || targetSlide.id;
+    head.append(label);
+    const previewWrap = document.createElement('span');
+    previewWrap.className = 'slide-zoom-preview';
+    const miniStage = document.createElement('div');
+    miniStage.className = 'stage slide-zoom-mini-stage';
+    miniStage.setAttribute('aria-hidden', 'true');
+    miniStage.inert = true;
+    previewWrap.append(miniStage);
+    card.append(head, previewWrap);
+    placeholder.replaceWith(card);
+    await renderStage(miniStage, stage, targetSlide, targetSlide.reveals.length, zoomDepth + 1);
+  }
+}
+
+export async function renderStage(host: HTMLElement, stage: Stage, slide: Slide | undefined, step: number, zoomDepth = 0): Promise<void> {
   host.replaceChildren();
   setAppearance(host, stage, slide);
   if (!slide) {
@@ -1313,6 +1391,7 @@ export async function renderStage(host: HTMLElement, stage: Stage, slide: Slide 
     host.append(element);
   }
   await renderFences(host, stage);
+  await mountSlideZooms(host, stage, slide.id, zoomDepth);
   mountFlows(host);
 }
 

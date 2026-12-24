@@ -46,7 +46,7 @@
 - [x] **B-11 (`#45` · S · Med-High)** — Bundled Offline SVG `<Icon>` Component
 - [x] **B-12 (`#63` · XS–S · Medium)** — Auto-Advance Timings & Kiosk Loop Mode
 - [x] **B-13 (`#37` · S · Medium)** — RTL & BiDi (`dir="rtl|auto"`) Slide Support
-- [ ] **B-14 (`#17` · S–M · High)** — Interactive `<SlideZoom>` / `<SectionZoom>` Cards
+- [x] **B-14 (`#17` · S–M · High)** — Interactive `<SlideZoom>` / `<SectionZoom>` Cards
 - [ ] **B-15 (`#62` · M · High)** — Shared-Element Morph Transition (`document.startViewTransition`)
 - [ ] **B-16 (`#79` · S–M · Med-High)** — Slide Review & Live Comment Pins (`:::comment`)
 - [ ] **B-17 (`#54` · S–M · Medium)** — Scoped Local Audio (`<Audio src="assets/..." />`)

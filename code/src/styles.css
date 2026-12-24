@@ -1057,6 +1057,42 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .stage .slide-content { padding: var(--slide-padding-top, 0%) var(--slide-padding-right, 0%) var(--slide-padding-bottom, 0%) var(--slide-padding-left, 0%); }
 .stage .slide-markdown > :is(h1, h2, h3) { text-align: var(--heading-align, left); }
 .stage a { color: var(--slide-accent); }
+.stage .slide-zoom-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  padding: 0.45em 0.55em;
+  border: 1.5px solid color-mix(in srgb, var(--zoom-tone, var(--slide-accent)) 45%, var(--slide-surface));
+  background: color-mix(in srgb, var(--zoom-tone, var(--slide-accent)) 6%, var(--slide-surface));
+  color: var(--slide-text);
+  text-decoration: none;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.stage .slide-zoom-card:hover, .stage .slide-zoom-card:focus-visible {
+  border-color: var(--zoom-tone, var(--slide-accent));
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+}
+.stage .slide-zoom-card[data-tone="blue"] { --zoom-tone: #2563eb; }
+.stage .slide-zoom-card[data-tone="teal"] { --zoom-tone: #0d9488; }
+.stage .slide-zoom-card[data-tone="green"] { --zoom-tone: #059669; }
+.stage .slide-zoom-card[data-tone="amber"] { --zoom-tone: #d97706; }
+.stage .slide-zoom-card[data-tone="red"] { --zoom-tone: #dc2626; }
+.stage .slide-zoom-card[data-tone="purple"] { --zoom-tone: #7c3aed; }
+.stage .slide-zoom-head { display: flex; align-items: center; gap: 0.4em; min-width: 0; font-size: 0.72em; }
+.stage .slide-zoom-section {
+  padding: 0.1em 0.45em;
+  background: color-mix(in srgb, var(--zoom-tone, var(--slide-accent)) 16%, var(--slide-surface));
+  color: var(--zoom-tone, var(--slide-accent));
+  font-weight: 800;
+  font-size: 0.85em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex: none;
+}
+.stage .slide-zoom-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--slide-text); }
+.stage .slide-zoom-preview { display: block; width: 100%; overflow: hidden; border: 1px solid color-mix(in srgb, var(--slide-muted) 32%, var(--slide-surface)); }
+.stage .slide-zoom-mini-stage { aspect-ratio: var(--slide-aspect, 16 / 9); height: auto; container-type: inline-size; font-size: 1.9cqw; overflow: hidden; pointer-events: none; }
 .stage blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 4px solid var(--slide-accent); }
 .stage table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .stage td, .stage th { padding: .4em .6em; border: 1px solid var(--slide-muted); text-align: start; }
