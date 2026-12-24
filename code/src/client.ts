@@ -11,6 +11,7 @@ import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory,
 import { isValidPdfLayout, type PdfLayout } from './handouts';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
 import { computeSorterDropSide, resolveSorterDropTarget } from './sorter';
+import { findSourceMatches, replaceAllMatches, replaceMatchAt, type SearchMatch } from './search-replace';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
 import { renderQrSvg } from './qr-svg';
 import { consumeEventStream } from './sse';
@@ -51,6 +52,9 @@ let selected = '';
 let view: View = 'split';
 let sorterGrid = false;
 let draggedSlideId = '';
+let findBarOpen = false;
+let activeMatchIndex = -1;
+let spellcheckEnabled = false;
 let outlineHidden = false;
 let splitPercent = 50;
 let compileGeneration = 0;
@@ -429,6 +433,75 @@ function updateDiagnostics(diagnostics: Diagnostic[] = []): void {
     area.append(row);
   }
   if (!diagnostics.length) area.textContent = 'No diagnostics';
+}
+
+function setSpellcheck(enabled: boolean): void {
+  spellcheckEnabled = enabled;
+  sourceInput.spellcheck = enabled;
+  sourceInput.setAttribute('spellcheck', String(enabled));
+  $('toggle-spellcheck').setAttribute('aria-pressed', String(enabled));
+  try { localStorage.setItem('slides-spellcheck', enabled ? '1' : '0'); } catch { /* ignore */ }
+}
+
+function currentFindMatches(): SearchMatch[] {
+  const query = $<HTMLInputElement>('find-query').value;
+  const caseSensitive = $<HTMLInputElement>('find-case').checked;
+  return findSourceMatches(sourceInput.value, query, { caseSensitive });
+}
+
+function refreshFindCount(matches = currentFindMatches()): SearchMatch[] {
+  if (!matches.length) {
+    activeMatchIndex = -1;
+    text('find-count', '0 / 0');
+    return matches;
+  }
+  if (activeMatchIndex < 0 || activeMatchIndex >= matches.length) activeMatchIndex = 0;
+  text('find-count', `${activeMatchIndex + 1} / ${matches.length}`);
+  return matches;
+}
+
+function revealFindMatch(stepDelta: 0 | 1 | -1, keepQueryFocus = true): void {
+  const matches = currentFindMatches();
+  if (!matches.length) {
+    refreshFindCount(matches);
+    return;
+  }
+  if (activeMatchIndex < 0) activeMatchIndex = 0;
+  else if (stepDelta !== 0) activeMatchIndex = (activeMatchIndex + stepDelta + matches.length) % matches.length;
+  else if (activeMatchIndex >= matches.length) activeMatchIndex = 0;
+  refreshFindCount(matches);
+  const match = matches[activeMatchIndex];
+  scrollSourceToOffset(match.start, match.end);
+  if (match.slideId && compiled?.slides.some(item => item.id === match.slideId) && selected !== match.slideId) {
+    selected = match.slideId;
+    updateOutline();
+    for (const card of document.querySelectorAll<HTMLElement>('.preview-card')) {
+      card.classList.toggle('selected', card.dataset.slideId === selected);
+    }
+    document.querySelector<HTMLElement>(`.preview-card[data-slide-id="${CSS.escape(selected)}"]`)
+      ?.scrollIntoView({ block: 'nearest', behavior: preferredScrollBehavior(matchMedia('(prefers-reduced-motion: reduce)').matches) });
+  }
+  if (keepQueryFocus) $<HTMLInputElement>('find-query').focus();
+}
+
+function setFindBarOpen(open: boolean, focusReplace = false): void {
+  findBarOpen = open;
+  $('source-find-bar').hidden = !open;
+  $('toggle-find').setAttribute('aria-pressed', String(open));
+  if (!open) {
+    sourceInput.focus();
+    return;
+  }
+  if (!$('master-pane').hidden) setView(view);
+  if (view === 'preview') setView('split');
+  const queryInput = $<HTMLInputElement>('find-query');
+  if (sourceInput.selectionEnd > sourceInput.selectionStart) {
+    const sel = sourceInput.value.slice(sourceInput.selectionStart, sourceInput.selectionEnd);
+    if (sel.length <= 120 && !/[\r\n]/.test(sel)) queryInput.value = sel;
+  }
+  refreshFindCount();
+  if (focusReplace) $<HTMLInputElement>('replace-text').focus();
+  else { queryInput.focus(); queryInput.select(); }
 }
 
 function selectSlide(id: string): void {
@@ -1851,6 +1924,64 @@ function wire(): void {
   }
   $('hide-preview').addEventListener('click', () => setView('source'));
   $('show-preview').addEventListener('click', () => setView('split'));
+  $('toggle-find').addEventListener('click', () => setFindBarOpen(!findBarOpen));
+  $('toggle-spellcheck').addEventListener('click', () => setSpellcheck(!spellcheckEnabled));
+  try {
+    if (localStorage.getItem('slides-spellcheck') === '1') setSpellcheck(true);
+  } catch { /* ignore */ }
+  $('find-close').addEventListener('click', () => setFindBarOpen(false));
+  $<HTMLInputElement>('find-query').addEventListener('input', () => {
+    activeMatchIndex = 0;
+    revealFindMatch(0, true);
+  });
+  $<HTMLInputElement>('find-case').addEventListener('change', () => {
+    activeMatchIndex = 0;
+    revealFindMatch(0, true);
+  });
+  $<HTMLInputElement>('find-query').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      revealFindMatch(event.shiftKey ? -1 : 1, true);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      setFindBarOpen(false);
+    }
+  });
+  $<HTMLInputElement>('replace-text').addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setFindBarOpen(false);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      $('replace-one').click();
+    }
+  });
+  $('find-next').addEventListener('click', () => revealFindMatch(1, false));
+  $('find-prev').addEventListener('click', () => revealFindMatch(-1, false));
+  $('replace-one').addEventListener('click', () => {
+    const matches = currentFindMatches();
+    if (!matches.length) { refreshFindCount(matches); return; }
+    if (activeMatchIndex < 0 || activeMatchIndex >= matches.length) activeMatchIndex = 0;
+    const replacement = $<HTMLInputElement>('replace-text').value;
+    const { text: updated } = replaceMatchAt(sourceInput.value, matches[activeMatchIndex], replacement);
+    editSource(updated);
+    revealFindMatch(0, false);
+  });
+  $('replace-all').addEventListener('click', () => {
+    const query = $<HTMLInputElement>('find-query').value;
+    if (!query) return;
+    const caseSensitive = $<HTMLInputElement>('find-case').checked;
+    const replacement = $<HTMLInputElement>('replace-text').value;
+    const { text: updated, count } = replaceAllMatches(sourceInput.value, query, replacement, { caseSensitive });
+    if (count > 0) {
+      editSource(updated);
+      refreshFindCount();
+      notify(`Replaced ${count} ${count === 1 ? 'occurrence' : 'occurrences'}.`);
+    }
+  });
+  sourceInput.addEventListener('input', () => {
+    if (findBarOpen) refreshFindCount();
+  });
   $('toggle-sorter-grid').addEventListener('click', () => {
     sorterGrid = !sorterGrid;
     updateEditor();
@@ -2221,6 +2352,16 @@ function wire(): void {
       if (event.key.toLowerCase() === 'b') {
         event.preventDefault();
         setOutlineHidden(!outlineHidden);
+        return;
+      }
+      if (event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        setFindBarOpen(true, false);
+        return;
+      }
+      if (event.key.toLowerCase() === 'h') {
+        event.preventDefault();
+        setFindBarOpen(true, true);
         return;
       }
       if (event.key === '\\') {

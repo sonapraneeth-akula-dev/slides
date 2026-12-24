@@ -198,6 +198,13 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .pane-heading strong { flex: none; font-size: 13px; color: #1b2534; }
 .pane-heading span { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-heading .pane-icon-button { flex: none; }
+.source-find-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; background: #f4f7fc; border-bottom: 1px solid #dbe1e9; font-size: 12px; }
+.source-find-bar[hidden] { display: none; }
+.source-find-bar input[type="search"], .source-find-bar input[type="text"] { flex: 1 1 110px; min-width: 80px; min-height: 26px; padding: 2px 7px; font-size: 12px; }
+.source-find-bar button { min-height: 26px; padding: 2px 7px; font-size: 12px; }
+.source-find-bar .find-flag { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; font-family: var(--font-mono); font-weight: 700; color: #2b3e58; }
+.source-find-bar .find-flag input { width: 14px; height: 14px; min-height: 0; margin: 0; }
+.source-find-bar .find-count { min-width: 44px; text-align: center; color: #4a5a70; font-variant-numeric: tabular-nums; }
 #source { flex: 1; width: 100%; min-height: 220px; padding: 10px 14px; resize: none; border: none; border-radius: 0; background: #fafbfc; font: 13px/1.55 var(--font-mono); tab-size: 2; overflow-wrap: anywhere; }
 .preview-list { overflow: auto; flex: 1; padding: 10px 12px; }
 .preview-list > .slide-group { max-width: 900px; margin: 0 auto 14px; padding: 0 10px; }
