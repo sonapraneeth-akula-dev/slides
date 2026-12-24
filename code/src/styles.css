@@ -156,6 +156,10 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .slide-group[open] > summary { border-bottom: 1px solid #dbe1e9; }
 .slide-group > summary::marker { color: #416ab8; }
 .outline-slides .slide-group > .outline-item { margin: 1px 0; }
+.outline-item[data-hidden="true"] { opacity: .6; font-style: italic; }
+.outline-manage { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; border-top: 1px solid #dbe1e9; padding: 6px 0; }
+.outline-manage button { min-height: 26px; padding: 2px 3px; font-size: 11px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outline-manage [aria-pressed="true"] { border-color: #82a9fc; background: #e4edff; color: #173e87; }
 .outline-actions { flex: none; border-top: 1px solid #dbe1e9; padding-top: 8px; }
 .outline-item, .add-slide, #settings-button { display: block; width: 100%; margin: 3px 0; text-align: left; overflow-wrap: anywhere; border-color: transparent; background: transparent; }
 .outline-actions .add-slide { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 5px 8px; text-align: center; border-color: #b7c9ed; background: #fff; color: #2354ad; font-weight: 600; }

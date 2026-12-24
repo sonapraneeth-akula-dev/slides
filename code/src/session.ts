@@ -4,7 +4,7 @@ import { publicAssetPath } from './asset-path';
 import { createAudienceAssetLookup, readPublicDistAsset } from './runtime-assets';
 import { assetResponse, readDeckAsset, sampleImageResponse } from './sample-image';
 import { sampleImageUrl } from './sample-image-reference';
-import { audienceProjection, referencedAssets, type Deck } from './deck';
+import { audienceProjection, playableDeck, referencedAssets, type Deck } from './deck';
 import { LibraryError, openDeck } from './library';
 import { publicSnapshot } from './presentation-model';
 
@@ -100,7 +100,9 @@ export async function createTalk(deckId: string, revision: string): Promise<Talk
   const source = await openDeck(deckId);
   if (source.revision !== revision) throw new LibraryError(409, 'Deck revision changed', { diskRevision: source.revision, diskText: source.text });
   if (!source.deck) throw new LibraryError(422, 'Deck has errors', source.diagnostics);
-  const deck = structuredClone(source.deck);
+  const playable = playableDeck(source.deck);
+  if (!playable.slides.length) throw new LibraryError(422, 'Deck has no visible slides to present');
+  const deck = structuredClone(playable);
   const assets = new Map<string, { bytes: Uint8Array<ArrayBuffer>; mime: string }>();
   let totalAssetBytes = 0;
   for (const rel of referencedAssets(deck)) {

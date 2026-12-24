@@ -253,6 +253,10 @@ export function setSlideHideTitle(source: string, slideId: string, hideTitle: bo
   return changeSlideAttribute(source, slideId, 'hideTitle', hideTitle ? 'true' : undefined);
 }
 
+export function setSlideHidden(source: string, slideId: string, hidden: boolean): string {
+  return changeSlideAttribute(source, slideId, 'hidden', hidden ? 'true' : undefined);
+}
+
 export function setSlideTheme(source: string, slideId: string, theme?: string): string {
   if (theme !== undefined && !themes.includes(theme as typeof themes[number])) throw new Error(`Unknown theme: ${theme}`);
   return changeSlideAttribute(source, slideId, 'theme', theme);
@@ -346,6 +350,157 @@ export function addSlide(source: string, parent?: string, after?: string): strin
   return insertSlide(source, parent, after).text;
 }
 
+interface ParsedSlideGraph {
+  readonly newline: '\n' | '\r\n';
+  readonly preamble: string;
+  readonly byId: Map<string, SlideIds>;
+  readonly blocks: Map<string, string>;
+  readonly roots: string[];
+  readonly children: Map<string, string[]>;
+  readonly orderedIds: string[];
+}
+
+function parseSlideGraph(source: string): ParsedSlideGraph {
+  const slides = sourceSlides(source);
+  if (!slides?.length || new Set(slides.map(slide => slide.id.value)).size !== slides.length) {
+    throw new Error('Fix slide directives before modifying slides.');
+  }
+  const newline: '\n' | '\r\n' = source.includes('\r\n') ? '\r\n' : '\n';
+  const preamble = source.slice(0, slides[0].start);
+  const byId = new Map(slides.map(slide => [slide.id.value, slide]));
+  const blocks = new Map(slides.map((slide, index) => [
+    slide.id.value,
+    source.slice(slide.start, slides[index + 1]?.start ?? source.length),
+  ]));
+  const roots: string[] = [];
+  const children = new Map<string, string[]>();
+  for (const slide of slides) {
+    const parentId = slide.parent?.value;
+    if (!parentId) roots.push(slide.id.value);
+    else {
+      if (!byId.has(parentId)) throw new Error(`Unknown parent slide: ${parentId}`);
+      const list = children.get(parentId) || [];
+      list.push(slide.id.value);
+      children.set(parentId, list);
+    }
+  }
+  const orderedIds: string[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string): void => {
+    if (seen.has(id)) throw new Error('Fix slide hierarchy before modifying slides.');
+    seen.add(id);
+    orderedIds.push(id);
+    for (const childId of children.get(id) || []) visit(childId);
+  };
+  for (const rootId of roots) visit(rootId);
+  if (orderedIds.length !== slides.length) throw new Error('Fix slide hierarchy before modifying slides.');
+  return { newline, preamble, byId, blocks, roots, children, orderedIds };
+}
+
+function assembleSlideBlocks(preamble: string, orderedBlocks: readonly string[], newline: '\n' | '\r\n'): string {
+  const normalized = orderedBlocks.map((block, index) => {
+    if (index === orderedBlocks.length - 1) return block;
+    return block.endsWith(newline) ? block : `${block}${newline}${newline}`;
+  });
+  return preamble + normalized.join('');
+}
+
+export function duplicateSlide(source: string, slideId: string): { text: string; id: string; start: number } {
+  const graph = parseSlideGraph(source);
+  if (!graph.byId.has(slideId)) throw new Error(`Slide ${slideId} was not found in source.`);
+  const baseSlug = slideId.replace(/-copy(?:-\d+)?$/, '').slice(0, 48) || 'slide';
+  let candidate = `${baseSlug}-copy`;
+  for (let suffix = 2; graph.byId.has(candidate); suffix++) {
+    candidate = `${baseSlug}-copy-${suffix}`;
+  }
+  const originalBlock = graph.blocks.get(slideId)!;
+  const directiveEnd = originalBlock.indexOf(graph.newline);
+  const firstLine = directiveEnd >= 0 ? originalBlock.slice(0, directiveEnd) : originalBlock;
+  const rest = directiveEnd >= 0 ? originalBlock.slice(directiveEnd) : '';
+  const clonedFirstLine = firstLine.replace(
+    new RegExp(`(\\bid=")${slideId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(")`),
+    `$1${candidate}$2`,
+  );
+  const clonedBlock = `${clonedFirstLine}${rest.endsWith(graph.newline) ? rest : `${rest}${graph.newline}`}`;
+  const subtree = new Set<string>();
+  const collect = (id: string): void => {
+    subtree.add(id);
+    for (const childId of graph.children.get(id) || []) collect(childId);
+  };
+  collect(slideId);
+  let insertAfterIdx = graph.orderedIds.indexOf(slideId);
+  while (insertAfterIdx + 1 < graph.orderedIds.length && subtree.has(graph.orderedIds[insertAfterIdx + 1])) {
+    insertAfterIdx++;
+  }
+  const beforeBlocks = graph.orderedIds.slice(0, insertAfterIdx + 1).map(id => graph.blocks.get(id)!);
+  const afterBlocks = graph.orderedIds.slice(insertAfterIdx + 1).map(id => graph.blocks.get(id)!);
+  const prefix = assembleSlideBlocks(graph.preamble, [...beforeBlocks, ''], graph.newline);
+  const text = assembleSlideBlocks(graph.preamble, [...beforeBlocks, clonedBlock, ...afterBlocks], graph.newline);
+  return { text, id: candidate, start: prefix.length };
+}
+
+export function deleteSlide(source: string, slideId: string): { text: string; nextSelectedId: string } {
+  const graph = parseSlideGraph(source);
+  const target = graph.byId.get(slideId);
+  if (!target) throw new Error(`Slide ${slideId} was not found in source.`);
+  if (graph.orderedIds.length <= 1) throw new Error('A deck must keep at least one slide.');
+  const targetIdx = graph.orderedIds.indexOf(slideId);
+  const nextSelectedId = graph.orderedIds[targetIdx + 1] ?? graph.orderedIds[targetIdx - 1]!;
+  const promotedParent = target.parent?.value;
+  const directChildren = new Set(graph.children.get(slideId) || []);
+  const remainingBlocks = graph.orderedIds
+    .filter(id => id !== slideId)
+    .map(id => {
+      const rawBlock = graph.blocks.get(id)!;
+      if (!directChildren.has(id)) return rawBlock;
+      const lineEnd = rawBlock.indexOf(graph.newline);
+      const head = lineEnd >= 0 ? rawBlock.slice(0, lineEnd) : rawBlock;
+      const body = lineEnd >= 0 ? rawBlock.slice(lineEnd) : '';
+      const stripped = head.slice(0, -1).replace(/\s+parent="[^"]*"/, '');
+      const updatedHead = `${stripped}${promotedParent ? ` parent="${promotedParent}"` : ''}}`;
+      return `${updatedHead}${body}`;
+    });
+  let assembled = assembleSlideBlocks(graph.preamble, remainingBlocks, graph.newline);
+  try { assembled = changeMapping(assembled, 'layouts', slideId, undefined); } catch { /* no layouts mapping */ }
+  return { text: assembled, nextSelectedId };
+}
+
+export type SlideMoveTarget = 'up' | 'down' | { readonly beforeSlideId: string };
+
+export function moveSlide(source: string, slideId: string, target: SlideMoveTarget): string {
+  const graph = parseSlideGraph(source);
+  const current = graph.byId.get(slideId);
+  if (!current) throw new Error(`Slide ${slideId} was not found in source.`);
+  const parentId = current.parent?.value;
+  const siblings = [...(parentId ? (graph.children.get(parentId) || []) : graph.roots)];
+  const fromIdx = siblings.indexOf(slideId);
+  if (fromIdx < 0) return source;
+  if (target === 'up') {
+    if (fromIdx === 0) return source;
+    [siblings[fromIdx - 1], siblings[fromIdx]] = [siblings[fromIdx], siblings[fromIdx - 1]];
+  } else if (target === 'down') {
+    if (fromIdx >= siblings.length - 1) return source;
+    [siblings[fromIdx], siblings[fromIdx + 1]] = [siblings[fromIdx + 1], siblings[fromIdx]];
+  } else {
+    if (target.beforeSlideId === slideId) return source;
+    const toIdx = siblings.indexOf(target.beforeSlideId);
+    if (toIdx < 0) throw new Error('Slides can only be reordered within the same parent level.');
+    siblings.splice(fromIdx, 1);
+    const insertAt = siblings.indexOf(target.beforeSlideId);
+    siblings.splice(insertAt, 0, slideId);
+  }
+  const updatedChildren = new Map(graph.children);
+  const updatedRoots = parentId ? graph.roots : siblings;
+  if (parentId) updatedChildren.set(parentId, siblings);
+  const reorderedIds: string[] = [];
+  const walk = (id: string): void => {
+    reorderedIds.push(id);
+    for (const childId of updatedChildren.get(id) || []) walk(childId);
+  };
+  for (const rootId of updatedRoots) walk(rootId);
+  return assembleSlideBlocks(graph.preamble, reorderedIds.map(id => graph.blocks.get(id)!), graph.newline);
+}
+
 type IdSpan = { value: string; start: number; end: number };
 type SlideIds = { id: IdSpan; parent?: IdSpan; directive: string; start: number };
 type IdReplacement = { start: number; end: number; value: string };
@@ -381,7 +536,7 @@ function sourceSlides(source: string): SlideIds[] | null {
       offset += spaces;
       const attribute = /^([a-zA-Z][\w-]*)="([^"]*)"(?:\s+|$)/.exec(rest);
       if (!attribute || attributes.has(attribute[1]) ||
-          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'theme', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
+          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
           !metadataPositions.some(position => attribute[1] === `metadata${position}`)) return null;
       const start = offset + attribute[1].length + 2;
       attributes.set(attribute[1], { value: attribute[2], start, end: start + attribute[2].length });

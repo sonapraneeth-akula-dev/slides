@@ -1,4 +1,4 @@
-import { clearTheme, editableLines, findSlideOffset, hasUniqueSlideIds, insertSlide, layouts, propagateSlideIdChange, replacePlainLine, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { clearTheme, deleteSlide, duplicateSlide, editableLines, findSlideOffset, hasUniqueSlideIds, insertSlide, layouts, moveSlide, propagateSlideIdChange, replacePlainLine, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
@@ -486,11 +486,87 @@ function updateOutline(): void {
       button.type = 'button';
       button.className = 'outline-item';
       button.dataset.slideId = slide.id;
+      if (slide.hidden) button.dataset.hidden = 'true';
+      button.draggable = canEditPreview();
       button.style.paddingInlineStart = `${12 + Math.min(depth, 5) * 16}px`;
       button.textContent = `${slide.index + 1}. ${slide.title || slide.body.match(/^#{1,3}\s+(.+)$/m)?.[1] || slide.id}`;
       button.addEventListener('click', () => selectSlide(slide.id));
+      button.addEventListener('dragstart', event => {
+        event.dataTransfer?.setData('text/plain', slide.id);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+      });
+      button.addEventListener('dragover', event => {
+        if (!canEditPreview()) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      });
+      button.addEventListener('drop', event => {
+        event.preventDefault();
+        const draggedId = event.dataTransfer?.getData('text/plain');
+        if (!draggedId || draggedId === slide.id) return;
+        try {
+          editSource(moveSlide(sourceInput.value, draggedId, { beforeSlideId: slide.id }));
+          selected = draggedId;
+        } catch (error) { errorNotice(error); }
+      });
       group.append(button);
     }
+  }
+  const activeSlide = selected ? byId.get(selected) : undefined;
+  if (activeSlide) {
+    const siblings = slides.filter(item => item.parent === activeSlide.parent);
+    const sibIdx = siblings.findIndex(item => item.id === activeSlide.id);
+    const editable = canEditPreview();
+    const manage = document.createElement('div');
+    manage.className = 'outline-manage';
+    manage.setAttribute('role', 'group');
+    manage.setAttribute('aria-label', 'Selected slide actions');
+    const makeManageBtn = (id: string, label: string, ariaLabel: string, disabled: boolean, onClick: () => void): HTMLButtonElement => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = id;
+      btn.textContent = label;
+      btn.setAttribute('aria-label', ariaLabel);
+      btn.disabled = disabled;
+      btn.addEventListener('click', () => {
+        try { onClick(); } catch (error) { errorNotice(error); }
+      });
+      return btn;
+    };
+    const moveUpBtn = makeManageBtn('slide-move-up', 'Up', 'Move selected slide up', !editable || sibIdx <= 0, () => {
+      if (!$('master-pane').hidden) setView(view);
+      editSource(moveSlide(sourceInput.value, activeSlide.id, 'up'));
+    });
+    const moveDownBtn = makeManageBtn('slide-move-down', 'Down', 'Move selected slide down', !editable || sibIdx >= siblings.length - 1, () => {
+      if (!$('master-pane').hidden) setView(view);
+      editSource(moveSlide(sourceInput.value, activeSlide.id, 'down'));
+    });
+    const dupBtn = makeManageBtn('slide-duplicate', 'Copy', 'Duplicate selected slide', !editable, () => {
+      const cloned = duplicateSlide(sourceInput.value, activeSlide.id);
+      if (!$('master-pane').hidden) setView(view);
+      editSource(cloned.text);
+      selected = cloned.id;
+      scrollSourceToOffset(cloned.start);
+    });
+    const hideSlideBtn = makeManageBtn(
+      'slide-toggle-hide',
+      activeSlide.hidden ? 'Show' : 'Hide',
+      activeSlide.hidden ? 'Include slide in presentation' : 'Skip slide in presentation',
+      !editable,
+      () => {
+        if (!$('master-pane').hidden) setView(view);
+        editSource(setSlideHidden(sourceInput.value, activeSlide.id, !activeSlide.hidden));
+      },
+    );
+    hideSlideBtn.setAttribute('aria-pressed', String(Boolean(activeSlide.hidden)));
+    const delBtn = makeManageBtn('slide-delete', 'Del', 'Delete selected slide', !editable || slides.length <= 1, () => {
+      const removed = deleteSlide(sourceInput.value, activeSlide.id);
+      if (!$('master-pane').hidden) setView(view);
+      selected = removed.nextSelectedId;
+      editSource(removed.text);
+    });
+    manage.append(moveUpBtn, moveDownBtn, dupBtn, hideSlideBtn, delBtn);
+    outline.append(manage);
   }
   const actions = document.createElement('div');
   actions.className = 'outline-actions';
@@ -596,6 +672,19 @@ async function updatePreview(): Promise<void> {
       });
       hideTitleLabel.append(hideTitleInput, document.createTextNode('Hide slide title'));
       fields.append(hideTitleLabel);
+      const hiddenSlideLabel = document.createElement('label');
+      hiddenSlideLabel.className = 'slide-option-toggle';
+      const hiddenSlideInput = document.createElement('input');
+      hiddenSlideInput.type = 'checkbox';
+      hiddenSlideInput.checked = slide.hidden === true;
+      hiddenSlideInput.disabled = !canEditPreview();
+      hiddenSlideInput.setAttribute('aria-label', `Skip slide ${slide.index + 1} when presenting`);
+      hiddenSlideInput.addEventListener('change', () => {
+        try { editSource(setSlideHidden(sourceInput.value, slide.id, hiddenSlideInput.checked)); }
+        catch (error) { errorNotice(error); }
+      });
+      hiddenSlideLabel.append(hiddenSlideInput, document.createTextNode('Skip slide when presenting'));
+      fields.append(hiddenSlideLabel);
       const slideThemeLabel = document.createElement('label');
       slideThemeLabel.textContent = 'Slide Theme';
       const slideThemeSelect = document.createElement('select');

@@ -19,6 +19,7 @@ export interface Slide {
   layout: string;
   title?: string;
   hideTitle?: boolean;
+  hidden?: boolean;
   theme?: string;
   eyebrow?: string;
   subtitle?: string;

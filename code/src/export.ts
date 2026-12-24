@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Deck as SourceDeck } from './deck';
-import { referencedAssets } from './deck';
+import { playableDeck, referencedAssets } from './deck';
 import type { ExportDocumentData, ExportFrame } from './export-player';
 import { LibraryError, openDeck } from './library';
 import { renderDeck } from './presentation-model';
@@ -370,16 +370,18 @@ async function renderArtifact(data: ExportDocumentData, format: ExportFormat, an
 export async function exportDeckArtifact(deckId: string, options: ExportOptions) {
   const opened = await openDeck(deckId);
   if (!opened.deck) throw new LibraryError(422, 'Fix source diagnostics before exporting', opened.diagnostics);
+  const playable = playableDeck(opened.deck);
+  if (!playable.slides.length) throw new LibraryError(422, 'Deck has no visible slides to export');
   const assetMap: Record<string, string> = {};
-  if (usesSampleImage(opened.deck)) {
+  if (usesSampleImage(playable)) {
     const sampleBytes = await ensureSampleImage();
     assetMap[sampleImageReference] = toDataUrl(sampleBytes, 'image/svg+xml');
   }
-  for (const rel of referencedAssets(opened.deck)) {
+  for (const rel of referencedAssets(playable)) {
     const asset = await readDeckAsset(deckId, rel);
     if (asset) assetMap[rel] = toDataUrl(asset.bytes, asset.mime);
   }
-  const data = buildFrames(opened.deck, assetMap, [], options.revealMode === 'steps' ? 'steps' : 'final');
+  const data = buildFrames(playable, assetMap, [], options.revealMode === 'steps' ? 'steps' : 'final');
   return renderArtifact(data, options.format, false);
 }
 
