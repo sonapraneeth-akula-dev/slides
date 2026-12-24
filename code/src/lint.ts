@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { compileDeck, type Compilation } from './deck';
-import { parseChart, safeMermaid } from './fence-validation';
+import { parseChartOrLinkedSpec, safeMermaid } from './fence-validation';
 import { hasSymlink, libraryRoot } from './library';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 import { parseSlideLink } from './slide-link';
@@ -187,8 +187,26 @@ export async function lintDeck(
         } else if (trimmed.startsWith(fenceMarker[0].repeat(fenceMarker.length))) {
           const content = fenceBody.join('\n');
           if (fenceLang === 'chart') {
-            try { parseChart(content); }
-            catch (error) {
+            try {
+              const parsedSpec = parseChartOrLinkedSpec(content);
+              if (parsedSpec.kind === 'linked' && options?.checkAsset) {
+                const state = await options.checkAsset(parsedSpec.linked.srcRel);
+                if (state !== 'ok') {
+                  diagnostics.push({
+                    line: fenceStartLine,
+                    column: 1,
+                    severity: 'warning',
+                    code: state === 'symlink' ? 'ASSET_SYMLINK' : 'ASSET_MISSING',
+                    message: state === 'symlink'
+                      ? `Chart data asset "assets/${parsedSpec.linked.srcRel}" is a symlink and will not be served`
+                      : `Chart data asset "assets/${parsedSpec.linked.srcRel}" was not found`,
+                    slideId: slide.id,
+                    ...(state === 'symlink' ? { permissionBlocked: true } : {}),
+                    sourceSpan: spanForLine(lines, fenceStartLine),
+                  });
+                }
+              }
+            } catch (error) {
               diagnostics.push({
                 line: fenceStartLine,
                 column: 1,
@@ -391,7 +409,8 @@ export async function checkAssetAtDirectory(deckDir: string, relPath: string, ro
       throw error;
     }
     if (await hasSymlink(candidate)) return 'symlink';
-    if (info.isFile() && info.size <= 10_000_000) return 'ok';
+    const maxBytes = /\.(?:csv|json)$/i.test(relPath) ? 1_000_000 : 10_000_000;
+    if (info.isFile() && info.size <= maxBytes) return 'ok';
   }
   return 'missing';
 }

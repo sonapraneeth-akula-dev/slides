@@ -1,3 +1,5 @@
+import { parseDataAssetReference } from './sample-image-reference';
+
 export interface ChartLine {
   x?: string | number;
   y?: number;
@@ -112,6 +114,60 @@ export function computeHistogramBins(values: readonly number[], requestedBins = 
     counts[idx]++;
   }
   return { labels, counts };
+}
+
+export interface LinkedChartSpec {
+  readonly srcRel: string;
+  readonly rawSpec: Record<string, unknown>;
+}
+
+export function parseChartLinkedAsset(source: string): string | null {
+  if (!source || source.length > 20_000) return null;
+  try {
+    const parsed: unknown = JSON.parse(source);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const src = (parsed as Record<string, unknown>).src;
+    return typeof src === 'string' ? parseDataAssetReference(src) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseChartOrLinkedSpec(
+  source: string,
+): { readonly kind: 'inline'; readonly chart: ChartData } | { readonly kind: 'linked'; readonly linked: LinkedChartSpec } {
+  if (source.length > 20000) throw new Error('Chart exceeds size limit.');
+  const input: unknown = JSON.parse(source);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Chart must be an object.');
+  const raw = input as Record<string, unknown>;
+  if (raw.src !== undefined) {
+    const srcRel = typeof raw.src === 'string' ? parseDataAssetReference(raw.src) : null;
+    if (!srcRel) throw new Error('Chart src must be a relative assets/<path>.csv or .json file.');
+    const allowedWithSrc = [
+      'type', 'src', 'labelColumn', 'seriesColumns', 'labels', 'yLabels', 'series',
+      'unit', 'x', 'y', 'y2', 'yMax', 'y2Max', 'bins', 'stack', 'totals', 'parents',
+      'radarMax', 'showValues', 'valueSuffix', 'lines', 'zones', 'annotations',
+    ];
+    if (Object.keys(raw).some(k => !allowedWithSrc.includes(k))) throw new Error('Unsupported chart option.');
+    if (!chartTypes.includes(String(raw.type) as ChartType)) throw new Error('Unsupported chart type.');
+    if (raw.labelColumn !== undefined && (typeof raw.labelColumn !== 'string' || !raw.labelColumn.trim() || raw.labelColumn.length > 100)) {
+      throw new Error('Chart labelColumn must be short text.');
+    }
+    if (raw.seriesColumns !== undefined && (
+      !Array.isArray(raw.seriesColumns) || !raw.seriesColumns.length || raw.seriesColumns.length > 6 ||
+      !raw.seriesColumns.every(col => typeof col === 'string' && col.trim().length > 0 && col.length <= 100)
+    )) {
+      throw new Error('Chart seriesColumns must be 1–6 column names.');
+    }
+    if (raw.labels === undefined || raw.series === undefined) {
+      return { kind: 'linked', linked: { srcRel, rawSpec: raw } };
+    }
+  }
+  const stripped = { ...raw };
+  delete stripped.src;
+  delete stripped.labelColumn;
+  delete stripped.seriesColumns;
+  return { kind: 'inline', chart: parseChart(JSON.stringify(stripped)) };
 }
 
 export function parseChart(source: string): ChartData {

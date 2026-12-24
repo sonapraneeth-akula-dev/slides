@@ -7,8 +7,9 @@ import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github.css';
 import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { chartPointCount, formatChartPointAnnouncement, metadataAriaLabel, resolveChartThemeColors } from './a11y';
+import { resolveLinkedChartData } from './chart-data-file';
 import { buildChartAccessibleRows, buildEChartsOption } from './chart-options';
-import { parseChart, safeMermaid, type ChartData } from './fence-validation';
+import { parseChart, parseChartOrLinkedSpec, safeMermaid, type ChartData } from './fence-validation';
 import { matchSupOrSub } from './inline-format';
 import { parseSlideLink } from './slide-link';
 import { parseCellSpanDirective, parseTableFence, renderTableFenceHtml } from './table-fence';
@@ -851,7 +852,31 @@ function drawChartAnnotations(
   }
 }
 
-async function renderFences(root: HTMLElement): Promise<void> {
+function decodeBase64DataUrlText(dataUrl: string): string | null {
+  const match = /^data:(?:text\/csv|application\/json)(?:;charset=[^;,]+)?;base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl.replace(/\s+/g, ''));
+  if (!match) return null;
+  const binary = atob(match[1]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+async function loadLinkedChartText(relPath: string, stage?: Stage): Promise<string> {
+  const inlined = stage?.assetMap?.[relPath];
+  if (inlined) {
+    const decoded = decodeBase64DataUrlText(inlined);
+    if (decoded !== null) return decoded;
+  }
+  if (stage?.assetBase && safeAssetBase.test(stage.assetBase)) {
+    const encoded = relPath.split('/').map(encodeURIComponent).join('/');
+    const res = await fetch(`${stage.assetBase}/${encoded}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Chart data file "assets/${relPath}" could not be loaded (${res.status}).`);
+    return res.text();
+  }
+  throw new Error(`Chart data file "assets/${relPath}" is unavailable.`);
+}
+
+async function renderFences(root: HTMLElement, stage?: Stage): Promise<void> {
   const fences = [...root.querySelectorAll<HTMLElement>('.special-fence')];
   for (const fence of fences) {
     if (!fence.isConnected) continue;
@@ -883,7 +908,10 @@ async function renderFences(root: HTMLElement): Promise<void> {
       }
     } else if (kind === 'chart') {
       try {
-        const chart = parseChart(source);
+        const parsedSpec = parseChartOrLinkedSpec(source);
+        const chart = parsedSpec.kind === 'inline'
+          ? parsedSpec.chart
+          : resolveLinkedChartData(parsedSpec.linked, await loadLinkedChartText(parsedSpec.linked.srcRel, stage));
         const table = document.createElement('table');
         const accessibleData = document.createElement('div');
         accessibleData.className = 'chart-data';
@@ -1235,7 +1263,7 @@ export async function renderStage(host: HTMLElement, stage: Stage, slide: Slide 
     element.textContent = value;
     host.append(element);
   }
-  await renderFences(host);
+  await renderFences(host, stage);
   mountFlows(host);
 }
 

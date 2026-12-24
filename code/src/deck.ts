@@ -1,6 +1,7 @@
 import YAML from 'yaml';
 import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type DocumentMeta, type TransitionPreset, type TypographySpacingKey } from './slide-options';
 import { validFontFamily } from './font-family';
+import { parseChartLinkedAsset } from './fence-validation';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 
 export { layouts, type DocumentMeta };
@@ -433,15 +434,31 @@ export function referencedAssets(deck: Deck): string[] {
   for (const slide of deck.slides) {
     addBgRef(slide.backgroundImage);
     let fence: string | undefined;
+    let fenceLang = '';
+    let fenceLines: string[] = [];
     for (const item of slide.items) {
       const trimmed = item.text.trim();
-      const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed);
+      const fenceMatch = /^(`{3,}|~{3,})(.*)$/.exec(trimmed);
       if (fenceMatch) {
-        if (!fence) fence = fenceMatch[1];
-        else if (trimmed.startsWith(fence[0].repeat(fence.length))) fence = undefined;
+        if (!fence) {
+          fence = fenceMatch[1];
+          fenceLang = /^[^\s{]*/.exec(fenceMatch[2].trim())?.[0].toLowerCase() ?? '';
+          fenceLines = [];
+        } else if (trimmed.startsWith(fence[0].repeat(fence.length))) {
+          if (fenceLang === 'chart') {
+            const linkedRel = parseChartLinkedAsset(fenceLines.join('\n'));
+            if (linkedRel) found.add(linkedRel);
+          }
+          fence = undefined;
+          fenceLang = '';
+          fenceLines = [];
+        }
         continue;
       }
-      if (fence) continue;
+      if (fence) {
+        if (fenceLang === 'chart') fenceLines.push(item.text);
+        continue;
+      }
       const withoutInlineCode = item.text.replace(/`+[^`]*`+/g, '');
       for (const match of withoutInlineCode.matchAll(imagePattern)) {
         if (match[1] === sampleImageReference) continue;

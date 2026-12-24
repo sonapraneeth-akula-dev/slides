@@ -16,6 +16,11 @@ const fontMimeTypes: Record<string, string> = {
   '.ttf': 'font/ttf',
 };
 
+const dataMimeTypes: Record<string, string> = {
+  '.csv': 'text/csv; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+};
+
 function parseRelativeAssetPath(src: string): string | null {
   if (typeof src !== 'string' || !src.startsWith('assets/') || src.length > 240) return null;
   const rel = src.slice('assets/'.length);
@@ -35,6 +40,11 @@ export function parseFontAssetReference(src: string): string | null {
   return rel && fontMimeType(rel) ? rel : null;
 }
 
+export function parseDataAssetReference(src: string): string | null {
+  const rel = parseRelativeAssetPath(src);
+  return rel && dataAssetMimeType(rel) ? rel : null;
+}
+
 export function assetMimeType(relPath: string): string | null {
   const dot = relPath.lastIndexOf('.');
   if (dot <= 0) return null;
@@ -47,12 +57,20 @@ export function fontMimeType(relPath: string): string | null {
   return fontMimeTypes[relPath.slice(dot).toLowerCase()] ?? null;
 }
 
-export function parseAnyDeckAsset(src: string): { readonly rel: string; readonly mime: string; readonly kind: 'image' | 'font' } | null {
+export function dataAssetMimeType(relPath: string): string | null {
+  const dot = relPath.lastIndexOf('.');
+  if (dot <= 0) return null;
+  return dataMimeTypes[relPath.slice(dot).toLowerCase()] ?? null;
+}
+
+export function parseAnyDeckAsset(src: string): { readonly rel: string; readonly mime: string; readonly kind: 'image' | 'font' | 'data' } | null {
   const rel = parseRelativeAssetPath(src);
   if (!rel) return null;
   const imgMime = assetMimeType(rel);
   if (imgMime) return { rel, mime: imgMime, kind: 'image' };
   const fntMime = fontMimeType(rel);
   if (fntMime) return { rel, mime: fntMime, kind: 'font' };
+  const datMime = dataAssetMimeType(rel);
+  if (datMime) return { rel, mime: datMime, kind: 'data' };
   return null;
 }

@@ -78,9 +78,9 @@ export function parseCellSpanDirective(rawText: string): ParsedTableCell {
   return { text: match[2].trim(), colspan, rowspan, skip: false };
 }
 
-export function parseCsvRows(source: string): string[][] {
-  if (source.length > 30_000) {
-    throw new Error('Table block exceeds 30 KB limit.');
+export function parseCsvRows(source: string, maxLength = 30_000): string[][] {
+  if (source.length > maxLength) {
+    throw new Error(`CSV block exceeds ${Math.round(maxLength / 1000)} KB limit.`);
   }
   const rows: string[][] = [];
   let row: string[] = [];
