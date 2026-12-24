@@ -76,7 +76,10 @@ test('author, persist, present and share only read-only public state', async ({ 
   await page.locator('#create').click();
   await expect(page.locator('#editor-page')).toBeVisible();
   await expect(page.locator('#save')).toBeDisabled();
-  await expect(page.locator('#theme option')).toHaveText(['Signal', 'Paper', 'Midnight', 'Forest']);
+  await expect(page.locator('#theme option')).toHaveText([
+    'Signal', 'Paper', 'Midnight', 'Forest',
+    'Slate', 'Sand', 'Ocean', 'Ember', 'Mono', 'Nord', 'Solar', 'Rose', 'Cobalt', 'Emerald'
+  ]);
   await expect(page.locator('.preview-card').first().locator('.layout-type')).toHaveText('Title Content');
   await expect(page.locator('.preview-card').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(page.locator('.preview-card').first().locator('.preview-heading select option')).toHaveText([
@@ -177,9 +180,9 @@ Audience sees this.
   await page.locator('#settings-button').click();
   await expect(page.locator('#master-pane')).toBeVisible();
   await expect(page.locator('#settings-fields legend')).toHaveText([
-    'Theme', 'Heading', 'Body', 'Code', 'Placements', 'Margins', 'Padding'
+    'Theme', 'Heading', 'Body', 'Code', 'Placements', 'Margins', 'Padding', 'Document'
   ]);
-  await expect(page.locator('#settings-fields select')).toHaveCount(22);
+  await expect(page.locator('#settings-fields select')).toHaveCount(24);
   await expect(page.getByLabel('Slide number in footer')).toHaveCount(0);
   const samples = page.locator('#master-preview .sample-list button');
   const viewer = page.locator('#master-preview .sample-viewer');
@@ -956,7 +959,7 @@ test('editor actions form one contiguous toolbar on desktop and narrow screens',
   await page.locator('#deck-name').fill('Toolbar layout');
   await page.locator('#create').click();
   const toolbar = page.getByRole('toolbar', { name: 'Editor actions' });
-  await expect(toolbar.locator(':scope > *')).toHaveCount(5);
+  await expect(toolbar.locator(':scope > *')).toHaveCount(6);
   await expect(toolbar.locator(':scope > label #theme')).toBeVisible();
   await expect(toolbar).toHaveCSS('border-radius', '0px');
   const positions = await toolbar.locator(':scope > *').evaluateAll(elements => elements.map(element => {

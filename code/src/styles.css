@@ -1369,8 +1369,8 @@ dialog input, dialog select { display: block; width: 100%; margin-top: 5px; }
   .editor-buttons { flex-wrap: wrap; }
   .editor-buttons > label { flex: 1 1 100%; border-right: 0; border-bottom: 1px solid #bbc7d6; padding-block: 2px; }
   .editor-buttons #theme { flex: 1; }
-  .editor-buttons .view-buttons { flex: 1 1 100%; border-bottom: 1px solid #bbc7d6; }
-  .editor-buttons .view-buttons button { flex: 1; }
+  .editor-buttons .view-buttons, .editor-buttons .history-buttons { flex: 1 1 100%; border-bottom: 1px solid #bbc7d6; }
+  .editor-buttons .view-buttons button, .editor-buttons .history-buttons button { flex: 1; }
   .editor-buttons > button, .editor-buttons > .export-menu { flex: 1; }
   .editor-buttons .export-menu summary { justify-content: center; }
 }
