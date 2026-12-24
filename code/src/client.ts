@@ -8,6 +8,7 @@ import { preferredScrollBehavior } from './a11y';
 import { validFontFamily } from './font-family';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
+import { computeSorterDropSide, resolveSorterDropTarget } from './sorter';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
 import { renderQrSvg } from './qr-svg';
 import { consumeEventStream } from './sse';
@@ -46,6 +47,8 @@ let validText = '';
 let compiled: Deck | null = null;
 let selected = '';
 let view: View = 'split';
+let sorterGrid = false;
+let draggedSlideId = '';
 let outlineHidden = false;
 let splitPercent = 50;
 let compileGeneration = 0;
@@ -661,6 +664,8 @@ function updateOutline(): void {
 
 async function updatePreview(): Promise<void> {
   const list = $('preview');
+  list.dataset.layout = sorterGrid ? 'grid' : 'list';
+  $('toggle-sorter-grid').setAttribute('aria-pressed', String(sorterGrid));
   if (document.activeElement instanceof HTMLElement &&
       document.activeElement.closest('#preview [contenteditable="plaintext-only"]')) return;
   const openOptions = new Set([...list.querySelectorAll<HTMLDetailsElement>('.slide-options[open]')]
@@ -680,6 +685,67 @@ async function updatePreview(): Promise<void> {
       card.className = 'preview-card';
       card.dataset.slideId = slide.id;
       if (slide.id === selected) card.classList.add('selected');
+      if (sorterGrid) {
+        card.draggable = canEditPreview();
+        card.addEventListener('click', () => {
+          selected = slide.id;
+          updateOutline();
+          for (const item of list.querySelectorAll<HTMLElement>('.preview-card')) {
+            item.classList.toggle('selected', item.dataset.slideId === selected);
+          }
+          const offset = findSlideOffset(sourceInput.value, slide.id);
+          if (offset !== null) scrollSourceToOffset(offset);
+        });
+        card.addEventListener('dblclick', () => {
+          sorterGrid = false;
+          selected = slide.id;
+          void updatePreview().then(() => {
+            list.querySelector<HTMLElement>(`.preview-card[data-slide-id="${CSS.escape(slide.id)}"]`)
+              ?.scrollIntoView({ behavior: preferredScrollBehavior(matchMedia('(prefers-reduced-motion: reduce)').matches), block: 'start' });
+          });
+        });
+        card.addEventListener('dragstart', event => {
+          if (!canEditPreview()) { event.preventDefault(); return; }
+          draggedSlideId = slide.id;
+          card.dataset.dragging = 'true';
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', slide.id);
+          }
+        });
+        card.addEventListener('dragend', () => {
+          draggedSlideId = '';
+          delete card.dataset.dragging;
+          for (const item of list.querySelectorAll<HTMLElement>('.preview-card[data-drop-side]')) {
+            delete item.dataset.dropSide;
+          }
+        });
+        card.addEventListener('dragover', event => {
+          if (!canEditPreview() || !draggedSlideId || draggedSlideId === slide.id) return;
+          event.preventDefault();
+          const rect = card.getBoundingClientRect();
+          card.dataset.dropSide = computeSorterDropSide(event.clientX, rect.left, rect.width);
+          if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        });
+        card.addEventListener('dragleave', () => {
+          delete card.dataset.dropSide;
+        });
+        card.addEventListener('drop', event => {
+          event.preventDefault();
+          const fromId = draggedSlideId || event.dataTransfer?.getData('text/plain') || '';
+          const dropSide = card.dataset.dropSide === 'after' ? 'after'
+            : card.dataset.dropSide === 'before' ? 'before'
+            : undefined;
+          delete card.dataset.dropSide;
+          draggedSlideId = '';
+          const target = resolveSorterDropTarget(fromId, slide.id, dropSide);
+          if (!target) return;
+          try {
+            editSource(moveSlide(sourceInput.value, fromId, target));
+            selected = fromId;
+          } catch (error) { errorNotice(error); }
+        });
+      }
       const heading = document.createElement('div');
       heading.className = 'preview-heading';
       const label = document.createElement('strong');
@@ -947,9 +1013,11 @@ function updateEditor(): void {
   for (const id of ['export-pdf', 'export-html', 'export-png', 'export-jpg', 'export-svg']) {
     $(id).toggleAttribute('disabled', invalid);
   }
-  $('preview-label').textContent = canEditPreview()
-    ? 'Plain-text paragraphs can be edited here'
-    : 'Preview edits paused until source is valid and current';
+  $('preview-label').textContent = sorterGrid
+    ? (canEditPreview() ? 'Click to select · Drag to reorder · Double-click to open' : 'Sorter paused until source is valid')
+    : canEditPreview()
+      ? 'Plain-text paragraphs can be edited here'
+      : 'Preview edits paused until source is valid and current';
 }
 function updateHistoryButtons(): void {
   $<HTMLButtonElement>('editor-undo').disabled = !canUndo(editorHistory);
@@ -1735,6 +1803,10 @@ function wire(): void {
   }
   $('hide-preview').addEventListener('click', () => setView('source'));
   $('show-preview').addEventListener('click', () => setView('split'));
+  $('toggle-sorter-grid').addEventListener('click', () => {
+    sorterGrid = !sorterGrid;
+    updateEditor();
+  });
   $('toggle-outline').addEventListener('click', () => setOutlineHidden(!outlineHidden));
   const splitter = $('pane-splitter');
   try {
@@ -2048,6 +2120,13 @@ function wire(): void {
       if (!inOtherInput && !event.shiftKey && lower === 'z') {
         event.preventDefault();
         applyEditorHistory('undo');
+        return;
+      }
+      if (event.shiftKey && lower === 'g') {
+        event.preventDefault();
+        if (view === 'source') setView('split');
+        sorterGrid = !sorterGrid;
+        updateEditor();
         return;
       }
     }

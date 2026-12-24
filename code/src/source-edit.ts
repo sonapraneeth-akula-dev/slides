@@ -560,7 +560,12 @@ export function deleteSlide(source: string, slideId: string): { text: string; ne
   return { text: assembled, nextSelectedId };
 }
 
-export type SlideMoveTarget = 'up' | 'down' | { readonly beforeSlideId: string };
+export type SlideMoveTarget =
+  | 'up'
+  | 'down'
+  | { readonly beforeSlideId: string }
+  | { readonly afterSlideId: string }
+  | { readonly overSlideId: string };
 
 export function moveSlide(source: string, slideId: string, target: SlideMoveTarget): string {
   const graph = parseSlideGraph(source);
@@ -576,13 +581,28 @@ export function moveSlide(source: string, slideId: string, target: SlideMoveTarg
   } else if (target === 'down') {
     if (fromIdx >= siblings.length - 1) return source;
     [siblings[fromIdx], siblings[fromIdx + 1]] = [siblings[fromIdx + 1], siblings[fromIdx]];
-  } else {
+  } else if ('beforeSlideId' in target) {
     if (target.beforeSlideId === slideId) return source;
     const toIdx = siblings.indexOf(target.beforeSlideId);
     if (toIdx < 0) throw new Error('Slides can only be reordered within the same parent level.');
     siblings.splice(fromIdx, 1);
     const insertAt = siblings.indexOf(target.beforeSlideId);
     siblings.splice(insertAt, 0, slideId);
+  } else if ('afterSlideId' in target) {
+    if (target.afterSlideId === slideId) return source;
+    const toIdx = siblings.indexOf(target.afterSlideId);
+    if (toIdx < 0) throw new Error('Slides can only be reordered within the same parent level.');
+    siblings.splice(fromIdx, 1);
+    const insertAt = siblings.indexOf(target.afterSlideId);
+    siblings.splice(insertAt + 1, 0, slideId);
+  } else {
+    if (target.overSlideId === slideId) return source;
+    const toIdx = siblings.indexOf(target.overSlideId);
+    if (toIdx < 0) throw new Error('Slides can only be reordered within the same parent level.');
+    const placeAfter = fromIdx < toIdx;
+    siblings.splice(fromIdx, 1);
+    const anchorIdx = siblings.indexOf(target.overSlideId);
+    siblings.splice(placeAfter ? anchorIdx + 1 : anchorIdx, 0, slideId);
   }
   const updatedChildren = new Map(graph.children);
   const updatedRoots = parentId ? graph.roots : siblings;

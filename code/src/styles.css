@@ -218,6 +218,19 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .preview-stage { aspect-ratio: var(--slide-aspect, 16 / 9); min-height: 0; container-type: inline-size; border: 1px solid #cbd5e4; font-size: clamp(10px, 1.4vw, 18px); }
 .preview-stage [contenteditable="plaintext-only"], .preview-stage [data-inline-editable] { cursor: text; border-radius: 0; }
 .preview-stage [contenteditable="plaintext-only"]:hover, .preview-stage [data-inline-editable]:hover { outline: 1px dashed var(--slide-accent); outline-offset: 2px; }
+.pane-icon-button[aria-pressed="true"] { border-color: #82a9fc; background: #e4edff; color: #173e87; }
+.preview-list[data-layout="grid"] > .slide-group { max-width: none; padding: 0 8px 10px; }
+.preview-list[data-layout="grid"] > .slide-group[open] { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+.preview-list[data-layout="grid"] > .slide-group > summary { grid-column: 1 / -1; margin: 0 -8px 4px; }
+.preview-list[data-layout="grid"] .preview-card { max-width: none; width: 100%; margin: 0; padding: 8px; border: 1px solid #dbe1e9; background: #fff; cursor: grab; transition: border-color 120ms ease, box-shadow 120ms ease; }
+.preview-list[data-layout="grid"] .preview-card:hover { border-color: #82a9fc; }
+.preview-list[data-layout="grid"] .preview-card.selected { border-color: #2563eb; background: #f2f6ff; }
+.preview-list[data-layout="grid"] .preview-card[data-dragging="true"] { opacity: 0.45; cursor: grabbing; }
+.preview-list[data-layout="grid"] .preview-card[data-drop-side="before"] { box-shadow: inset 4px 0 0 #2563eb; }
+.preview-list[data-layout="grid"] .preview-card[data-drop-side="after"] { box-shadow: inset -4px 0 0 #2563eb; }
+.preview-list[data-layout="grid"] .slide-options,
+.preview-list[data-layout="grid"] .preview-heading select { display: none; }
+.preview-list[data-layout="grid"] .preview-stage { font-size: clamp(6px, 2cqw, 11px); pointer-events: none; }
 .diagnostics { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; padding: 5px 16px; background: #fff; border-top: 1px solid #dbe1e9; font-size: 13px; }
 .diagnostic.error { color: #a21d32; }
 .diagnostic.warning-text { color: #9a4a06; }

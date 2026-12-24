@@ -36,7 +36,7 @@
 - [x] **B-01 (`#61` · XS · Very High)** — Slide Transition Presets (`fade`, `slide`, `push`, `cut`)
 - [x] **B-02 (`#86` · XS–S · Very High)** — Export Slides as `PNG` / `JPG` / `SVG` Images
 - [x] **B-03 (`#38` · XS · Med-High)** — Typography Spacing Controls (`lineHeight`, `paragraphGap`, `letterSpacing`)
-- [ ] **B-04 (`#15` · S · Very High)** — 2D Slide Sorter Thumbnail Grid + Drag-Reorder
+- [x] **B-04 (`#15` · S · Very High)** — 2D Slide Sorter Thumbnail Grid + Drag-Reorder
 - [ ] **B-05 (`#73` · S · High)** — Live Slide Show Magnifier / Pan-Zoom
 - [ ] **B-06 (`#85` · S · High)** — PDF Handouts (`2/3/4/6`-up) & Printable Speaker Notes Pages
 - [ ] **B-07 (`#35` · S · High)** — Editor Find & Replace + Opt-in Prose Spellcheck
