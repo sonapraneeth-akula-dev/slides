@@ -3,6 +3,9 @@ export const layouts = [
   'title-image-left', 'title-image-right', 'image-full'
 ] as const;
 
+export const backgroundStyles = ['solid', 'gradient', 'band', 'dots', 'grid'] as const;
+export type BackgroundStyle = typeof backgroundStyles[number];
+
 export const aspectRatios = ['16:9', '16:10', '4:3', 'A4', 'Letter'] as const;
 export type AspectRatio = typeof aspectRatios[number];
 

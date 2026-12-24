@@ -7,7 +7,7 @@ import 'highlight.js/styles/github.css';
 import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { parseChart, safeMermaid, type ChartData } from './fence-validation';
 import { parseSlideLink } from './slide-link';
-import { isDarkTheme, metadataPositions, resolveAspectRatio, themePresets as builtInThemePresets, type DocumentMeta } from './slide-options';
+import { backgroundStyles, isDarkTheme, metadataPositions, resolveAspectRatio, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
 import { defaultMonoFontStack, defaultSansFontStack, validFontFamily } from './font-family';
 
 export { parseChart, safeMermaid, type ChartData, type DocumentMeta };
@@ -21,6 +21,9 @@ export interface Slide {
   hideTitle?: boolean;
   hidden?: boolean;
   theme?: string;
+  background?: string;
+  backgroundImage?: string;
+  backgroundScrim?: number;
   eyebrow?: string;
   subtitle?: string;
   accentBar?: string;
@@ -977,6 +980,21 @@ export const themePresets: Record<string, Record<string, string>> = Object.fromE
   Object.entries(builtInThemePresets).map(([name, palette]) => [name, { ...palette }]),
 );
 
+function resolveBackgroundAssetUrl(raw: string, stage: Stage): string | null {
+  if (raw === sampleImageReference) {
+    const inlined = stage.assetMap?.[sampleImageReference];
+    return inlined && safeDataImage.test(inlined) ? inlined : sampleImageUrl;
+  }
+  const rel = parseAssetReference(raw);
+  if (!rel) return null;
+  const inlined = stage.assetMap?.[rel];
+  if (inlined && safeDataImage.test(inlined)) return inlined;
+  if (stage.assetBase && safeAssetBase.test(stage.assetBase)) {
+    return `${stage.assetBase}/${rel.split('/').map(encodeURIComponent).join('/')}`;
+  }
+  return null;
+}
+
 function setAppearance(host: HTMLElement, stage: Stage, slide?: Slide): void {
   const slidePreset = slide?.theme ? themePresets[slide.theme] : undefined;
   const effectiveTheme = slidePreset && slide?.theme ? slide.theme : (themePresets[stage.theme] ? stage.theme : 'signal');
@@ -984,6 +1002,27 @@ function setAppearance(host: HTMLElement, stage: Stage, slide?: Slide): void {
   if (slidePreset && slide?.theme) host.dataset.slideTheme = slide.theme;
   else delete host.dataset.slideTheme;
   host.dataset.colorScheme = isDarkTheme(effectiveTheme) ? 'dark' : 'light';
+  const rawBg = slide?.background ?? (typeof stage.master?.background === 'string' ? stage.master.background : 'solid');
+  const effectiveBg = backgroundStyles.includes(rawBg as BackgroundStyle) ? rawBg : 'solid';
+  if (effectiveBg !== 'solid') host.dataset.background = effectiveBg;
+  else delete host.dataset.background;
+  if (stage.master?.backdrop === 'drift') host.dataset.backdrop = 'drift';
+  else delete host.dataset.backdrop;
+  const rawBgImage = slide?.backgroundImage === 'none'
+    ? undefined
+    : (slide?.backgroundImage ?? (typeof stage.master?.backgroundImage === 'string' ? stage.master.backgroundImage : undefined));
+  const resolvedBgUrl = rawBgImage ? resolveBackgroundAssetUrl(rawBgImage, stage) : null;
+  if (resolvedBgUrl) {
+    const rawScrim = slide?.backgroundScrim ?? stage.master?.backgroundScrim;
+    const scrim = typeof rawScrim === 'number' && Number.isFinite(rawScrim) && rawScrim >= 0 && rawScrim <= 0.9 ? rawScrim : 0.45;
+    host.dataset.hasBgImage = 'true';
+    host.style.setProperty('--slide-bg-image', `url("${resolvedBgUrl.replace(/"/g, '%22')}")`);
+    host.style.setProperty('--slide-bg-scrim', String(scrim));
+  } else {
+    delete host.dataset.hasBgImage;
+    host.style.removeProperty('--slide-bg-image');
+    host.style.removeProperty('--slide-bg-scrim');
+  }
   const ratioSpec = resolveAspectRatio(stage.master?.aspectRatio);
   host.style.setProperty('--slide-aspect', ratioSpec.cssRatio);
   if (host.parentElement?.classList.contains('stage-frame')) {

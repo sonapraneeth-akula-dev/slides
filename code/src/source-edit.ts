@@ -1,5 +1,6 @@
 import YAML from 'yaml';
-import { aspectRatios, layouts, metadataPositions, metadataValues, themeNames, type AspectRatio, type MetadataKey } from './slide-options';
+import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, themeNames, type AspectRatio, type BackgroundStyle, type MetadataKey } from './slide-options';
+import { parseAssetReference, sampleImageReference } from './sample-image-reference';
 
 export type MasterValue = string | number | boolean;
 
@@ -151,11 +152,24 @@ export function clearTheme(source: string): string {
 }
 
 export function setMaster(source: string, field: string, value?: MasterValue): string {
-  if (!/^(surface|text|accent|muted|aspectRatio|headingFont|headingPlacement|bodyFont|codeFont|headingSize|bodySize|codeSize|background|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
+  if (!/^(surface|text|accent|muted|aspectRatio|headingFont|headingPlacement|bodyFont|codeFont|headingSize|bodySize|codeSize|background|backgroundImage|backgroundScrim|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
     throw new Error(`Unknown master field: ${field}`);
   }
   if (field === 'aspectRatio' && value !== undefined && !aspectRatios.includes(String(value) as AspectRatio)) {
     throw new Error(`Unknown aspectRatio: ${value}`);
+  }
+  if (field === 'background' && value !== undefined && !backgroundStyles.includes(String(value) as BackgroundStyle)) {
+    throw new Error(`Unknown background: ${value}`);
+  }
+  if (field === 'backgroundImage' && value !== undefined) {
+    if (typeof value !== 'string' || (value !== sampleImageReference && !parseAssetReference(value))) {
+      throw new Error('backgroundImage must be a relative assets/<path> image.');
+    }
+  }
+  if (field === 'backgroundScrim' && value !== undefined) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 0.9) {
+      throw new Error('backgroundScrim must be between 0 and 0.9.');
+    }
   }
   if (field.startsWith('metadata')) {
     const updated = changeMetadata(source, field, value);
@@ -263,6 +277,21 @@ export function setSlideHidden(source: string, slideId: string, hidden: boolean)
 export function setSlideTheme(source: string, slideId: string, theme?: string): string {
   if (theme !== undefined && !themes.includes(theme as typeof themes[number])) throw new Error(`Unknown theme: ${theme}`);
   return changeSlideAttribute(source, slideId, 'theme', theme);
+}
+
+export function setSlideBackground(source: string, slideId: string, background?: string): string {
+  if (background !== undefined && !backgroundStyles.includes(background as BackgroundStyle)) {
+    throw new Error(`Unknown slide background: ${background}`);
+  }
+  return changeSlideAttribute(source, slideId, 'background', background);
+}
+
+export function setSlideBackgroundImage(source: string, slideId: string, backgroundImage?: string): string {
+  if (backgroundImage !== undefined && backgroundImage !== 'none' &&
+      backgroundImage !== sampleImageReference && !parseAssetReference(backgroundImage)) {
+    throw new Error('Slide backgroundImage must be assets/<path> or "none".');
+  }
+  return changeSlideAttribute(source, slideId, 'backgroundImage', backgroundImage);
 }
 
 export function setSlideMetadata(source: string, slideId: string, key: MetadataKey, value?: string): string {
@@ -565,7 +594,7 @@ function sourceSlides(source: string): SlideIds[] | null {
       offset += spaces;
       const attribute = /^([a-zA-Z][\w-]*)="([^"]*)"(?:\s+|$)/.exec(rest);
       if (!attribute || attributes.has(attribute[1]) ||
-          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
+          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
           !metadataPositions.some(position => attribute[1] === `metadata${position}`)) return null;
       const start = offset + attribute[1].length + 2;
       attributes.set(attribute[1], { value: attribute[2], start, end: start + attribute[2].length });

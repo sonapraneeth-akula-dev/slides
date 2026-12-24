@@ -1,9 +1,9 @@
-import { clearTheme, deleteSlide, duplicateSlide, editableLines, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replacePlainLine, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { clearTheme, deleteSlide, duplicateSlide, editableLines, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replacePlainLine, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
 import { builtInTemplates, type DeckTemplateOption } from './templates';
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
-import { aspectRatioSpecs, aspectRatios, metadataPositions, metadataValues, type MetadataKey } from './slide-options';
+import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, type MetadataKey } from './slide-options';
 import { validFontFamily } from './font-family';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
@@ -745,6 +745,34 @@ async function updatePreview(): Promise<void> {
       });
       slideThemeLabel.append(slideThemeSelect);
       fields.append(slideThemeLabel);
+      const slideBgLabel = document.createElement('label');
+      slideBgLabel.textContent = 'Background';
+      const slideBgSelect = document.createElement('select');
+      slideBgSelect.setAttribute('aria-label', `Background override for slide ${slide.index + 1}`);
+      slideBgSelect.add(new Option('Inherit master background', ''));
+      for (const style of backgroundStyles) slideBgSelect.add(new Option(optionLabel(style), style));
+      slideBgSelect.value = slide.background || '';
+      slideBgSelect.disabled = !canEditPreview();
+      slideBgSelect.addEventListener('change', () => {
+        try { editSource(setSlideBackground(sourceInput.value, slide.id, slideBgSelect.value || undefined)); }
+        catch (error) { errorNotice(error); }
+      });
+      slideBgLabel.append(slideBgSelect);
+      fields.append(slideBgLabel);
+      const slideBgImgLabel = document.createElement('label');
+      slideBgImgLabel.textContent = 'Background image';
+      const slideBgImgInput = document.createElement('input');
+      slideBgImgInput.type = 'text';
+      slideBgImgInput.placeholder = 'assets/photo.png or none';
+      slideBgImgInput.value = slide.backgroundImage || '';
+      slideBgImgInput.disabled = !canEditPreview();
+      slideBgImgInput.setAttribute('aria-label', `Background image for slide ${slide.index + 1}`);
+      slideBgImgInput.addEventListener('change', () => {
+        try { editSource(setSlideBackgroundImage(sourceInput.value, slide.id, slideBgImgInput.value.trim() || undefined)); }
+        catch (error) { errorNotice(error); }
+      });
+      slideBgImgLabel.append(slideBgImgInput);
+      fields.append(slideBgImgLabel);
       for (const position of metadataPositions) {
         const field = `metadata${position}` as MetadataKey;
         const fieldLabel = document.createElement('label');
@@ -956,6 +984,8 @@ const masterFields: MasterField[] = [
   { section: 'Theme', name: 'accent', label: 'Accent', type: 'color' },
   { section: 'Theme', name: 'muted', label: 'Muted text', type: 'color' },
   { section: 'Theme', name: 'aspectRatio', label: 'Slide size', type: 'select', fallback: '16:9' },
+  { section: 'Theme', name: 'background', label: 'Background style', type: 'select', fallback: 'solid' },
+  { section: 'Theme', name: 'backgroundImage', label: 'Background image', type: 'text' },
   { section: 'Heading', name: 'headingPlacement', label: 'Heading placement', type: 'select', fallback: 'left' },
   { section: 'Heading', name: 'headingFont', label: 'Heading font', type: 'font' },
   { section: 'Heading', name: 'headingSize', label: 'Heading size', type: 'number', min: 12, max: 120, fallback: '80' },
@@ -1019,6 +1049,7 @@ function openSettings(): void {
       } else {
         const options = field.name === 'theme' ? themeNames.map(name => [name, name])
           : field.name === 'aspectRatio' ? aspectRatios.map(ratio => [ratio, aspectRatioSpecs[ratio].label])
+          : field.name === 'background' ? backgroundStyles.map(style => [style, style])
           : field.name === 'headingPlacement' ? [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]
           : [
             ['none', 'None'], ['slideNumber', 'Slide number / total'], ['deckTitle', 'Presentation title'],
@@ -1040,7 +1071,7 @@ function openSettings(): void {
           throw new Error(`${field.label} is not a valid font family.`);
         }
         editSource(field.name === 'theme' ? setTheme(sourceInput.value, String(value))
-          : setMaster(sourceInput.value, field.name, field.type === 'font' && !input.value ? undefined : value));
+          : setMaster(sourceInput.value, field.name, (field.type === 'font' || field.type === 'text') && !String(value).trim() ? undefined : value));
       } catch (error) { errorNotice(error); }
     });
     label.append(input);
@@ -1624,6 +1655,8 @@ function wire(): void {
       let source = sourceInput.value;
       for (const field of masterFields) if (field.name !== 'theme') source = setMaster(source, field.name);
       source = setMaster(source, 'background');
+      source = setMaster(source, 'backgroundImage');
+      source = setMaster(source, 'backgroundScrim');
       source = setMaster(source, 'backdrop');
       source = setMaster(source, 'footerNumber');
       source = clearTheme(source);

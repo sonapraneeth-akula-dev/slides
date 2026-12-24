@@ -267,6 +267,41 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
   font-family: var(--bodyFont, var(--font-sans));
   line-height: 1.42;
 }
+.stage[data-background="gradient"] {
+  background: linear-gradient(145deg, var(--slide-surface) 0%, color-mix(in srgb, var(--slide-accent) 13%, var(--slide-surface)) 100%);
+}
+.stage[data-background="band"] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--slide-accent) 14%, var(--slide-surface)) 0 18%, var(--slide-surface) 18% 100%);
+}
+.stage[data-background="dots"] {
+  background-color: var(--slide-surface);
+  background-image: radial-gradient(color-mix(in srgb, var(--slide-muted) 30%, transparent) 1.3px, transparent 1.3px);
+  background-size: 20px 20px;
+}
+.stage[data-background="grid"] {
+  background-color: var(--slide-surface);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--slide-muted) 16%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--slide-muted) 16%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+.stage[data-backdrop="drift"] {
+  background-image:
+    radial-gradient(circle at 84% 18%, color-mix(in srgb, var(--slide-accent) 16%, transparent) 0%, transparent 44%),
+    radial-gradient(circle at 14% 84%, color-mix(in srgb, var(--slide-muted) 14%, transparent) 0%, transparent 48%);
+}
+.stage[data-has-bg-image="true"] {
+  background-color: var(--slide-surface);
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--slide-surface) calc(var(--slide-bg-scrim, 0.45) * 100%), transparent),
+      color-mix(in srgb, var(--slide-surface) calc(var(--slide-bg-scrim, 0.45) * 100%), transparent)
+    ),
+    var(--slide-bg-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
 .stage h1, .stage h2, .stage h3 { font-family: var(--headingFont, var(--font-sans)); line-height: 1.16; }
 .stage h1, .stage h2 { color: var(--slide-accent); }
 .stage h1 { font-size: calc(2.5em * var(--headingSize-scale, 1)); }

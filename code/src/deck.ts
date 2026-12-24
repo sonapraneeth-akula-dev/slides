@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { aspectRatios, layouts, metadataPositions, metadataValues, themeNames, type AspectRatio, type DocumentMeta } from './slide-options';
+import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, themeNames, type AspectRatio, type BackgroundStyle, type DocumentMeta } from './slide-options';
 import { validFontFamily } from './font-family';
 import { parseAssetReference, sampleImageReference } from './sample-image-reference';
 
@@ -9,7 +9,9 @@ export interface Diagnostic { line: number; column: number; message: string }
 export interface SlideItem { text: string; line: number; step: number; slot: string }
 export interface Slide {
   id: string; parent: string | null; title: string; number: string; index: number;
-  layout: Layout; section?: string; hideTitle?: boolean; hidden?: boolean; theme?: string; eyebrow?: string; subtitle?: string; accentBar?: string;
+  layout: Layout; section?: string; hideTitle?: boolean; hidden?: boolean; theme?: string;
+  background?: BackgroundStyle; backgroundImage?: string; backgroundScrim?: number;
+  eyebrow?: string; subtitle?: string; accentBar?: string;
   metadata: Record<string, string>; items: SlideItem[]; notes: string[]; reveals: number;
 }
 export interface Deck { title: string; docMeta?: DocumentMeta; master: Record<string, unknown>; slides: Slide[] }
@@ -131,10 +133,16 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
     else if (key === 'aspectRatio' && (typeof value !== 'string' || !aspectRatios.includes(value as AspectRatio))) fail(2, 'Unknown aspectRatio');
     else if (key === 'footerNumber' && typeof value !== 'boolean') fail(2, 'footerNumber must be boolean');
     else if (metadataKeys.has(key) && (typeof value !== 'string' || !allowedMetadata.has(value as typeof metadataValues[number]))) fail(2, `Invalid metadata for ${key}`);
-    else if (key === 'background' && !['solid', 'gradient', 'band'].includes(String(value))) fail(2, 'Unknown background');
+    else if (key === 'background' && !backgroundStyles.includes(String(value) as BackgroundStyle)) fail(2, 'Unknown background');
+    else if (key === 'backgroundImage' && (typeof value !== 'string' || (value !== sampleImageReference && !parseAssetReference(value)))) {
+      fail(2, 'backgroundImage must be a relative assets/<path> image');
+    }
+    else if (key === 'backgroundScrim' && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 0.9)) {
+      fail(2, 'backgroundScrim must be a number between 0 and 0.9');
+    }
     else if (key === 'backdrop' && !['off', 'drift'].includes(String(value))) fail(2, 'Unknown backdrop');
     else if (['logo', 'footer'].includes(key) && typeof value !== 'string') fail(2, `${key} must be text`);
-    else if (!['logo', 'footer', 'footerNumber', 'background', 'backdrop', 'headingPlacement', 'aspectRatio'].includes(key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
+    else if (!['logo', 'footer', 'footerNumber', 'background', 'backgroundImage', 'backgroundScrim', 'backdrop', 'headingPlacement', 'aspectRatio'].includes(key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
   }
   const effectiveMaster = { ...master };
   delete effectiveMaster.metadata;
@@ -167,8 +175,8 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       const match = /^::slide\{(.*)\}$/.exec(trimmed);
       const attrs = match && attributes(match[1]);
       if (!attrs || !attrs.id || !slideId.test(attrs.id) ||
-          Object.keys(attrs).some(k => !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'eyebrow', 'subtitle', 'accentBar'].includes(k) && !metadataKeys.has(k))) {
-        fail(line, 'Invalid slide directive (expected id, optional parent, layout, section, title, hideTitle, hidden, theme, eyebrow, subtitle, accentBar and metadata positions)');
+          Object.keys(attrs).some(k => !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'eyebrow', 'subtitle', 'accentBar'].includes(k) && !metadataKeys.has(k))) {
+        fail(line, 'Invalid slide directive (expected id, optional parent, layout, section, title, hideTitle, hidden, theme, background, backgroundImage, backgroundScrim, eyebrow, subtitle, accentBar and metadata positions)');
         current = undefined;
         container = undefined;
         continue;
@@ -187,6 +195,22 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       }
       if (attrs.theme !== undefined && !themes.has(attrs.theme)) {
         fail(line, `Unknown slide theme: ${attrs.theme}`);
+      }
+      if (attrs.background !== undefined && !backgroundStyles.includes(attrs.background as BackgroundStyle)) {
+        fail(line, `Unknown slide background: ${attrs.background}`);
+      }
+      if (attrs.backgroundImage !== undefined && attrs.backgroundImage !== 'none' &&
+          attrs.backgroundImage !== sampleImageReference && !parseAssetReference(attrs.backgroundImage)) {
+        fail(line, 'Slide backgroundImage must be assets/<path> or "none"');
+      }
+      let parsedSlideScrim: number | undefined;
+      if (attrs.backgroundScrim !== undefined) {
+        const num = Number(attrs.backgroundScrim);
+        if (!attrs.backgroundScrim.trim() || !Number.isFinite(num) || num < 0 || num > 0.9) {
+          fail(line, 'Slide backgroundScrim must be between 0 and 0.9');
+        } else {
+          parsedSlideScrim = num;
+        }
       }
       if (attrs.accentBar !== undefined && !['teal', 'blue', 'green', 'amber', 'red'].includes(attrs.accentBar)) {
         fail(line, `Unknown slide accentBar: ${attrs.accentBar}`);
@@ -211,6 +235,9 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
         ...(attrs.hideTitle === 'true' ? { hideTitle: true } : {}),
         ...(attrs.hidden === 'true' ? { hidden: true } : {}),
         ...(attrs.theme ? { theme: attrs.theme } : {}),
+        ...(attrs.background ? { background: attrs.background as BackgroundStyle } : {}),
+        ...(attrs.backgroundImage ? { backgroundImage: attrs.backgroundImage } : {}),
+        ...(parsedSlideScrim !== undefined ? { backgroundScrim: parsedSlideScrim } : {}),
         ...(attrs.eyebrow?.trim() ? { eyebrow: attrs.eyebrow.trim() } : {}),
         ...(attrs.subtitle?.trim() ? { subtitle: attrs.subtitle.trim() } : {}),
         ...(attrs.accentBar ? { accentBar: attrs.accentBar } : {}),
@@ -341,6 +368,9 @@ export function audienceProjection(deck: Deck, slideId: string, step: number) {
       layout: slide.layout, reveals: slide.reveals, metadata: slide.metadata,
       ...(slide.hideTitle ? { hideTitle: true } : {}),
       ...(slide.theme ? { theme: slide.theme } : {}),
+      ...(slide.background ? { background: slide.background } : {}),
+      ...(slide.backgroundImage ? { backgroundImage: slide.backgroundImage } : {}),
+      ...(slide.backgroundScrim !== undefined ? { backgroundScrim: slide.backgroundScrim } : {}),
       ...(slide.eyebrow ? { eyebrow: slide.eyebrow } : {}),
       ...(slide.subtitle ? { subtitle: slide.subtitle } : {}),
       ...(slide.accentBar ? { accentBar: slide.accentBar } : {}),
@@ -352,8 +382,15 @@ export function audienceProjection(deck: Deck, slideId: string, step: number) {
 
 export function referencedAssets(deck: Deck): string[] {
   const found = new Set<string>();
+  const addBgRef = (raw: unknown): void => {
+    if (typeof raw !== 'string' || raw === 'none' || raw === sampleImageReference) return;
+    const rel = parseAssetReference(raw);
+    if (rel) found.add(rel);
+  };
+  addBgRef(deck.master.backgroundImage);
   const imagePattern = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
   for (const slide of deck.slides) {
+    addBgRef(slide.backgroundImage);
     let fence: string | undefined;
     for (const item of slide.items) {
       const trimmed = item.text.trim();

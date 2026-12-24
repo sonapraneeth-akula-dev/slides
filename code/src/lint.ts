@@ -72,17 +72,58 @@ export async function lintDeck(
 
   if (!compilation.deck) return { compilation, diagnostics };
 
+  if (options?.checkAsset && typeof compilation.deck.master.backgroundImage === 'string' &&
+      compilation.deck.master.backgroundImage !== sampleImageReference) {
+    const masterRel = parseAssetReference(compilation.deck.master.backgroundImage);
+    if (masterRel) {
+      const state = await options.checkAsset(masterRel);
+      if (state !== 'ok') {
+        diagnostics.push({
+          line: 2,
+          column: 1,
+          severity: 'warning',
+          code: state === 'symlink' ? 'ASSET_SYMLINK' : 'ASSET_MISSING',
+          message: state === 'symlink'
+            ? `Master background image "assets/${masterRel}" is a symlink and will not be served`
+            : `Master background image "assets/${masterRel}" was not found`,
+          ...(state === 'symlink' ? { permissionBlocked: true } : {}),
+          sourceSpan: spanForLine(lines, 2),
+        });
+      }
+    }
+  }
+
   const imagePattern = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
   const linkPattern = /(?<!!)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
   const knownSlideIds = new Set(compilation.deck.slides.map(item => item.id));
 
   for (const slide of compilation.deck.slides) {
     const directiveLine = ranges.find(range => range.id === slide.id)?.startLine ?? slide.items[0]?.line ?? 1;
+    if (options?.checkAsset && slide.backgroundImage && slide.backgroundImage !== 'none' && slide.backgroundImage !== sampleImageReference) {
+      const bgRel = parseAssetReference(slide.backgroundImage);
+      if (bgRel) {
+        const bgState = await options.checkAsset(bgRel);
+        if (bgState !== 'ok') {
+          diagnostics.push({
+            line: directiveLine,
+            column: 1,
+            severity: 'warning',
+            code: bgState === 'symlink' ? 'ASSET_SYMLINK' : 'ASSET_MISSING',
+            message: bgState === 'symlink'
+              ? `Slide background image "assets/${bgRel}" is a symlink and will not be served`
+              : `Slide background image "assets/${bgRel}" was not found`,
+            slideId: slide.id,
+            ...(bgState === 'symlink' ? { permissionBlocked: true } : {}),
+            sourceSpan: spanForLine(lines, directiveLine),
+          });
+        }
+      }
+    }
     const firstNonEmpty = slide.items.findIndex(item => item.text.trim().length > 0);
     const visibleItems = slide.hideTitle
       ? slide.items.filter((item, idx) => !(idx === firstNonEmpty && !item.slot && item.step === 0 && /^#{1,3}\s+/.test(item.text.trim())))
       : slide.items;
-    const hasContent = visibleItems.some(item => item.text.trim().length > 0);
+    const hasContent = visibleItems.some(item => item.text.trim().length > 0) || Boolean(slide.backgroundImage && slide.backgroundImage !== 'none');
     if (slide.layout !== 'blank' && !hasContent) {
       diagnostics.push({
         line: directiveLine,

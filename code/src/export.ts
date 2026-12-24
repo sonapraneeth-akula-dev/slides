@@ -153,7 +153,11 @@ function escapeHtml(value: string): string {
 }
 
 function usesSampleImage(deck: SourceDeck): boolean {
-  return deck.slides.some(slide => slide.items.some(item => item.text.includes(sampleImageReference)));
+  if (deck.master.backgroundImage === sampleImageReference) return true;
+  return deck.slides.some(slide =>
+    slide.backgroundImage === sampleImageReference ||
+    slide.items.some(item => item.text.includes(sampleImageReference)),
+  );
 }
 
 function toDataUrl(bytes: Uint8Array, mime: string): string {
