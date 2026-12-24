@@ -67,14 +67,32 @@ body.export-body[data-image-capture="true"] .export-frame .stage { font-size: 22
 
 const viewerControlScript = `(() => {
   const slides = [...document.querySelectorAll('.export-slide')];
+  const deckEl = document.getElementById('export-deck');
   const prev = document.getElementById('export-prev');
   const next = document.getElementById('export-next');
   const modeBtn = document.getElementById('export-mode');
+  const autoBtn = document.getElementById('export-autoplay');
   const counter = document.getElementById('export-counter');
   if (!slides.length || !prev || !next || !modeBtn || !counter) return;
+  const loopEnabled = deckEl?.getAttribute('data-loop') === 'true';
+  const hasDurations = slides.some(el => Number(el.getAttribute('data-duration')) > 0);
   let index = 0;
   let prevIdx = 0;
   let single = true;
+  let autoPlaying = loopEnabled && hasDurations;
+  let autoTimer = 0;
+  const scheduleAuto = () => {
+    clearTimeout(autoTimer);
+    if (!autoPlaying || !single) return;
+    const rawDur = Number(slides[index]?.getAttribute('data-duration'));
+    const sec = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 10;
+    autoTimer = setTimeout(() => {
+      if (!autoPlaying || !single) return;
+      if (index < slides.length - 1) { index++; update(); }
+      else if (loopEnabled) { index = 0; update(); }
+      else { autoPlaying = false; update(); }
+    }, sec * 1000);
+  };
   const update = () => {
     document.body.dataset.mode = single ? 'single' : 'continuous';
     const dir = index < prevIdx ? 'backward' : 'forward';
@@ -100,7 +118,13 @@ const viewerControlScript = `(() => {
     prev.disabled = !single || index <= 0;
     next.disabled = !single || index >= slides.length - 1;
     modeBtn.textContent = single ? 'Continuous view' : 'Slide view';
+    if (autoBtn) {
+      autoBtn.setAttribute('aria-pressed', String(autoPlaying));
+      autoBtn.textContent = autoPlaying ? 'Pause auto' : 'Auto-play';
+    }
+    scheduleAuto();
   };
+  if (autoBtn) autoBtn.addEventListener('click', () => { autoPlaying = !autoPlaying; if (autoPlaying && !single) single = true; update(); });
   prev.addEventListener('click', () => { if (index > 0) { index--; update(); } });
   next.addEventListener('click', () => { if (index < slides.length - 1) { index++; update(); } });
   modeBtn.addEventListener('click', () => { single = !single; update(); });
@@ -274,7 +298,7 @@ function bootstrapRenderHtml(title: string, css: string, playerJs: string, data:
   const embeddedFontsCss = buildMasterFontFaceCss(data.stage.master, rel => data.stage.assetMap?.[rel] ?? null);
   const fullCss = embeddedFontsCss ? `${embeddedFontsCss}\n${css}` : css;
   const toolbar = includeToolbar
-    ? `<header class="export-toolbar"><strong>${escapeHtml(title)}</strong><span id="export-counter"></span><button type="button" id="export-prev">Previous</button><button type="button" id="export-next">Next</button><button type="button" id="export-mode">Continuous view</button></header>`
+    ? `<header class="export-toolbar"><strong>${escapeHtml(title)}</strong><span id="export-counter"></span><button type="button" id="export-prev">Previous</button><button type="button" id="export-next">Next</button><button type="button" id="export-autoplay" aria-pressed="false">Auto-play</button><button type="button" id="export-mode">Continuous view</button></header>`
     : '';
   const controls = includeToolbar ? `<script>${viewerControlScript}</script>` : '';
   const bodyAttr = imageCapture ? ' data-image-capture="true"' : '';
@@ -298,9 +322,10 @@ function bootstrapRenderHtml(title: string, css: string, playerJs: string, data:
 </html>`;
 }
 
-function wrapStaticHtml(title: string, css: string, renderedInnerHtml: string, docMeta?: SourceDeck['docMeta'], embeddedFontsCss = ''): string {
+function wrapStaticHtml(title: string, css: string, renderedInnerHtml: string, docMeta?: SourceDeck['docMeta'], embeddedFontsCss = '', loop = false): string {
   const metaHtml = renderDocMetaHtml(docMeta);
   const fullCss = embeddedFontsCss ? `${embeddedFontsCss}\n${css}` : css;
+  const loopAttr = loop ? ' data-loop="true"' : '';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -317,9 +342,10 @@ function wrapStaticHtml(title: string, css: string, renderedInnerHtml: string, d
     <span id="export-counter"></span>
     <button type="button" id="export-prev">Previous</button>
     <button type="button" id="export-next">Next</button>
+    <button type="button" id="export-autoplay" aria-pressed="false">Auto-play</button>
     <button type="button" id="export-mode">Continuous view</button>
   </header>
-  <main id="export-deck" class="export-deck">${renderedInnerHtml}</main>
+  <main id="export-deck" class="export-deck"${loopAttr}>${renderedInnerHtml}</main>
   <script>${viewerControlScript}</script>
 </body>
 </html>`;
@@ -504,7 +530,7 @@ async function renderArtifact(
     }
     const staticInnerHtml = await page.locator('#export-deck').innerHTML();
     const embeddedFontsCss = buildMasterFontFaceCss(data.stage.master, rel => data.stage.assetMap?.[rel] ?? null);
-    const html = wrapStaticHtml(data.stage.title, css, staticInnerHtml, data.stage.docMeta, embeddedFontsCss);
+    const html = wrapStaticHtml(data.stage.title, css, staticInnerHtml, data.stage.docMeta, embeddedFontsCss, data.stage.master?.loop === true);
     return { bytes: new Uint8Array(Buffer.from(html, 'utf8')), mime: 'text/html; charset=utf-8', filename };
   } finally {
     await browser.close();

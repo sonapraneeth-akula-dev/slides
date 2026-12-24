@@ -9,6 +9,7 @@ import { preferredScrollBehavior } from './a11y';
 import { validFontFamily } from './font-family';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
 import { isValidPdfLayout, type PdfLayout } from './handouts';
+import { resolveAutoAdvanceDuration, resolveNextAutoStep } from './kiosk';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
 import { computeSorterDropSide, resolveSorterDropTarget } from './sorter';
 import { findSourceMatches, replaceAllMatches, replaceMatchAt, type SearchMatch } from './search-replace';
@@ -80,6 +81,9 @@ let historyDebounce: ReturnType<typeof setTimeout> | undefined;
 let applyingHistory = false;
 let eventPending = false;
 let timerState: PresenterTimerState = createTimerState(0);
+let autoAdvanceEnabled = false;
+let lastAutoStepKey = '';
+let slideEnteredAt = 0;
 let pollTicks = 0;
 let presenterStreamAbort: AbortController | null = null;
 let lastPointerSent = 0;
@@ -1512,6 +1516,12 @@ function currentSlide(snapshot: Snapshot): Slide | undefined {
 function drawPresenter(): void {
   if (!session || page !== 'presentation') return;
   const snapshot = session.snapshot;
+  const stepKey = `${session.sessionId}:${snapshot.slideId}:${snapshot.step}`;
+  if (stepKey !== lastAutoStepKey) {
+    lastAutoStepKey = stepKey;
+    slideEnteredAt = Date.now();
+  }
+  $('kiosk-auto').setAttribute('aria-pressed', String(autoAdvanceEnabled));
   const slide = currentSlide(snapshot);
   void drawStage(snapshot, $('stage'), $<SVGSVGElement>('ink'), $('stage-mode'), $('stage-frame')).catch(errorNotice);
   const slides = snapshot.stage.slides;
@@ -1719,6 +1729,11 @@ async function startPresentation(): Promise<void> {
     sharing = false;
     shareViewers = [];
     timerState = createTimerState(Date.now(), Number($<HTMLSelectElement>('timer-target').value) || 0, timerState.showClock);
+    const masterCfg = session.snapshot.stage.master;
+    autoAdvanceEnabled = masterCfg?.loop === true || Number(masterCfg?.duration) > 0;
+    lastAutoStepKey = `${session.sessionId}:${session.snapshot.slideId}:${session.snapshot.step}`;
+    slideEnteredAt = Date.now();
+    $('kiosk-auto').setAttribute('aria-pressed', String(autoAdvanceEnabled));
     text('page-title', session.snapshot.stage.title);
     show('presentation');
     drawPresenter();
@@ -2399,10 +2414,27 @@ function wire(): void {
     timerState = setTimerTarget(timerState, Number((event.currentTarget as HTMLSelectElement).value));
     drawTimer();
   });
+  $('kiosk-auto').addEventListener('click', () => {
+    autoAdvanceEnabled = !autoAdvanceEnabled;
+    slideEnteredAt = Date.now();
+    $('kiosk-auto').setAttribute('aria-pressed', String(autoAdvanceEnabled));
+  });
   $('timer-clock').addEventListener('click', () => { timerState = toggleTimerClock(timerState); drawTimer(); });
   setInterval(() => {
     if (page !== 'presentation' || !session) return;
     drawTimer();
+    if (autoAdvanceEnabled && !timerState.paused && !eventPending) {
+      const snap = session.snapshot;
+      const curSlide = currentSlide(snap);
+      const sec = resolveAutoAdvanceDuration(curSlide?.duration, snap.stage.master?.duration) ?? 10;
+      if (Date.now() - slideEnteredAt >= sec * 1000) {
+        slideEnteredAt = Date.now();
+        const move = resolveNextAutoStep(snap.stage.slides, snap.slideId, snap.step, snap.stage.master?.loop === true);
+        if (move?.action === 'next') void sendEvent('next');
+        else if (move?.action === 'jump') void sendEvent('jump', { slideId: move.slideId });
+        else { autoAdvanceEnabled = false; $('kiosk-auto').setAttribute('aria-pressed', 'false'); }
+      }
+    }
     pollTicks = (pollTicks + 1) % 3;
     if (sharing && pollTicks === 0) void refreshViewers();
   }, 1000);

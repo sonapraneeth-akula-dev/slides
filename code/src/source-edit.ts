@@ -1,5 +1,6 @@
 import YAML from 'yaml';
-import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type MetadataKey, type TransitionPreset, type TypographySpacingKey } from './slide-options';
+import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, textDirections, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type MetadataKey, type TextDirection, type TransitionPreset, type TypographySpacingKey } from './slide-options';
+import { parseSlideDuration } from './kiosk';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 
 export type MasterValue = string | number | boolean;
@@ -152,8 +153,17 @@ export function clearTheme(source: string): string {
 }
 
 export function setMaster(source: string, field: string, value?: MasterValue): string {
-  if (!/^(surface|text|accent|muted|aspectRatio|transition|lineHeight|paragraphGap|letterSpacing|headingFont|headingFontFile|headingPlacement|bodyFont|bodyFontFile|codeFont|codeFontFile|headingSize|bodySize|codeSize|background|backgroundImage|backgroundScrim|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
+  if (!/^(surface|text|accent|muted|aspectRatio|transition|duration|loop|dir|lineHeight|paragraphGap|letterSpacing|headingFont|headingFontFile|headingPlacement|bodyFont|bodyFontFile|codeFont|codeFontFile|headingSize|bodySize|codeSize|background|backgroundImage|backgroundScrim|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
     throw new Error(`Unknown master field: ${field}`);
+  }
+  if (field === 'dir' && value !== undefined && !textDirections.includes(String(value) as TextDirection)) {
+    throw new Error(`Unknown dir: ${value}`);
+  }
+  if (field === 'duration' && value !== undefined && (typeof value !== 'number' || parseSlideDuration(value) === null)) {
+    throw new Error('duration must be between 0 and 3600 seconds.');
+  }
+  if (field === 'loop' && value !== undefined && typeof value !== 'boolean') {
+    throw new Error('loop must be boolean.');
   }
   if (Object.hasOwn(typographySpacingSpecs, field) && value !== undefined) {
     const key = field as TypographySpacingKey;
@@ -314,6 +324,22 @@ export function setSlideTransition(source: string, slideId: string, transition?:
     throw new Error(`Unknown slide transition: ${transition}`);
   }
   return changeSlideAttribute(source, slideId, 'transition', transition);
+}
+
+export function setSlideDuration(source: string, slideId: string, duration?: number): string {
+  if (duration !== undefined) {
+    const parsed = parseSlideDuration(duration);
+    if (parsed === null) throw new Error('Slide duration must be between 0 and 3600 seconds.');
+    return changeSlideAttribute(source, slideId, 'duration', String(parsed));
+  }
+  return changeSlideAttribute(source, slideId, 'duration', undefined);
+}
+
+export function setSlideDir(source: string, slideId: string, dir?: string): string {
+  if (dir !== undefined && !textDirections.includes(dir as TextDirection)) {
+    throw new Error(`Unknown slide dir: ${dir}`);
+  }
+  return changeSlideAttribute(source, slideId, 'dir', dir);
 }
 
 export function setSlideSpacing(source: string, slideId: string, field: TypographySpacingKey, value?: number): string {
@@ -651,7 +677,7 @@ function sourceSlides(source: string): SlideIds[] | null {
       offset += spaces;
       const attribute = /^([a-zA-Z][\w-]*)="([^"]*)"(?:\s+|$)/.exec(rest);
       if (!attribute || attributes.has(attribute[1]) ||
-          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'transition', 'lineHeight', 'paragraphGap', 'letterSpacing', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
+          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'transition', 'duration', 'dir', 'lineHeight', 'paragraphGap', 'letterSpacing', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
           !metadataPositions.some(position => attribute[1] === `metadata${position}`)) return null;
       const start = offset + attribute[1].length + 2;
       attributes.set(attribute[1], { value: attribute[2], start, end: start + attribute[2].length });

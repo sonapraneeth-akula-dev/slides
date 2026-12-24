@@ -12,6 +12,19 @@ export type TransitionPreset = typeof transitionPresets[number];
 export const revealEffects = ['none', 'fade-up', 'scale', 'highlight'] as const;
 export type RevealEffect = typeof revealEffects[number];
 
+export const textDirections = ['ltr', 'rtl', 'auto'] as const;
+export type TextDirection = typeof textDirections[number];
+
+export function resolveTextDirection(slideDir: unknown, masterDir?: unknown): TextDirection {
+  if (typeof slideDir === 'string' && textDirections.includes(slideDir as TextDirection)) {
+    return slideDir as TextDirection;
+  }
+  if (typeof masterDir === 'string' && textDirections.includes(masterDir as TextDirection)) {
+    return masterDir as TextDirection;
+  }
+  return 'ltr';
+}
+
 export function resolveTransition(slideTransition: unknown, masterTransition?: unknown): TransitionPreset {
   if (typeof slideTransition === 'string' && transitionPresets.includes(slideTransition as TransitionPreset)) {
     return slideTransition as TransitionPreset;

@@ -32,6 +32,7 @@ export interface Slide {
   backgroundImage?: string;
   backgroundScrim?: number;
   transition?: string;
+  duration?: number;
   lineHeight?: number;
   paragraphGap?: number;
   letterSpacing?: number;

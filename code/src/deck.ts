@@ -1,7 +1,8 @@
 import YAML from 'yaml';
-import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, revealEffects, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type DocumentMeta, type RevealEffect, type TransitionPreset, type TypographySpacingKey } from './slide-options';
+import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, revealEffects, textDirections, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type DocumentMeta, type RevealEffect, type TextDirection, type TransitionPreset, type TypographySpacingKey } from './slide-options';
 import { validFontFamily } from './font-family';
 import { parseChartLinkedAsset } from './fence-validation';
+import { parseSlideDuration } from './kiosk';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 
 export { layouts, type DocumentMeta };
@@ -13,6 +14,8 @@ export interface Slide {
   layout: Layout; section?: string; hideTitle?: boolean; hidden?: boolean; theme?: string;
   background?: BackgroundStyle; backgroundImage?: string; backgroundScrim?: number;
   transition?: TransitionPreset;
+  duration?: number;
+  dir?: TextDirection;
   lineHeight?: number; paragraphGap?: number; letterSpacing?: number;
   eyebrow?: string; subtitle?: string; accentBar?: string;
   metadata: Record<string, string>; items: SlideItem[]; notes: string[]; reveals: number;
@@ -144,6 +147,9 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
     else if (key === 'headingPlacement' && !['left', 'center', 'right'].includes(String(value))) fail(2, 'Unknown heading placement');
     else if (key === 'aspectRatio' && (typeof value !== 'string' || !aspectRatios.includes(value as AspectRatio))) fail(2, 'Unknown aspectRatio');
     else if (key === 'transition' && (typeof value !== 'string' || !transitionPresets.includes(value as TransitionPreset))) fail(2, 'Unknown transition');
+    else if (key === 'duration' && (typeof value !== 'number' || parseSlideDuration(value) === null)) fail(2, 'duration must be between 0 and 3600 seconds');
+    else if (key === 'loop' && typeof value !== 'boolean') fail(2, 'loop must be boolean');
+    else if (key === 'dir' && (typeof value !== 'string' || !textDirections.includes(value as TextDirection))) fail(2, 'Unknown dir (expected ltr, rtl, or auto)');
     else if (key === 'footerNumber' && typeof value !== 'boolean') fail(2, 'footerNumber must be boolean');
     else if (metadataKeys.has(key) && (typeof value !== 'string' || !allowedMetadata.has(value as typeof metadataValues[number]))) fail(2, `Invalid metadata for ${key}`);
     else if (key === 'background' && !backgroundStyles.includes(String(value) as BackgroundStyle)) fail(2, 'Unknown background');
@@ -155,7 +161,7 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
     }
     else if (key === 'backdrop' && !['off', 'drift'].includes(String(value))) fail(2, 'Unknown backdrop');
     else if (['logo', 'footer'].includes(key) && typeof value !== 'string') fail(2, `${key} must be text`);
-    else if (!['logo', 'footer', 'footerNumber', 'background', 'backgroundImage', 'backgroundScrim', 'backdrop', 'headingPlacement', 'aspectRatio', 'transition'].includes(key) && !Object.hasOwn(typographySpacingSpecs, key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !fontFiles.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
+    else if (!['logo', 'footer', 'footerNumber', 'background', 'backgroundImage', 'backgroundScrim', 'backdrop', 'headingPlacement', 'aspectRatio', 'transition', 'duration', 'loop', 'dir'].includes(key) && !Object.hasOwn(typographySpacingSpecs, key) && !insets.has(key) && !metadataKeys.has(key) && !colors.has(key) && !fonts.has(key) && !fontFiles.has(key) && !sizes.has(key)) fail(2, `Unknown master setting: ${key}`);
   }
   const effectiveMaster = { ...master };
   delete effectiveMaster.metadata;
@@ -188,8 +194,8 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       const match = /^::slide\{(.*)\}$/.exec(trimmed);
       const attrs = match && attributes(match[1]);
       if (!attrs || !attrs.id || !slideId.test(attrs.id) ||
-          Object.keys(attrs).some(k => !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'transition', 'lineHeight', 'paragraphGap', 'letterSpacing', 'eyebrow', 'subtitle', 'accentBar'].includes(k) && !metadataKeys.has(k))) {
-        fail(line, 'Invalid slide directive (expected id, optional parent, layout, section, title, hideTitle, hidden, theme, background, backgroundImage, backgroundScrim, transition, lineHeight, paragraphGap, letterSpacing, eyebrow, subtitle, accentBar and metadata positions)');
+          Object.keys(attrs).some(k => !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'transition', 'duration', 'dir', 'lineHeight', 'paragraphGap', 'letterSpacing', 'eyebrow', 'subtitle', 'accentBar'].includes(k) && !metadataKeys.has(k))) {
+        fail(line, 'Invalid slide directive (expected id, optional parent, layout, section, title, hideTitle, hidden, theme, background, backgroundImage, backgroundScrim, transition, duration, dir, lineHeight, paragraphGap, letterSpacing, eyebrow, subtitle, accentBar and metadata positions)');
         current = undefined;
         container = undefined;
         continue;
@@ -214,6 +220,15 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       }
       if (attrs.transition !== undefined && !transitionPresets.includes(attrs.transition as TransitionPreset)) {
         fail(line, `Unknown slide transition: ${attrs.transition}`);
+      }
+      let parsedDuration: number | undefined;
+      if (attrs.duration !== undefined) {
+        const dur = parseSlideDuration(attrs.duration);
+        if (dur === null) fail(line, 'Slide duration must be between 0 and 3600 seconds');
+        else parsedDuration = dur;
+      }
+      if (attrs.dir !== undefined && !textDirections.includes(attrs.dir as TextDirection)) {
+        fail(line, `Unknown slide dir: ${attrs.dir}`);
       }
       const parsedSpacing: Partial<Record<TypographySpacingKey, number>> = {};
       for (const spacingKey of ['lineHeight', 'paragraphGap', 'letterSpacing'] as const) {
@@ -267,6 +282,8 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
         ...(attrs.backgroundImage ? { backgroundImage: attrs.backgroundImage } : {}),
         ...(parsedSlideScrim !== undefined ? { backgroundScrim: parsedSlideScrim } : {}),
         ...(attrs.transition ? { transition: attrs.transition as TransitionPreset } : {}),
+        ...(parsedDuration !== undefined ? { duration: parsedDuration } : {}),
+        ...(attrs.dir ? { dir: attrs.dir as TextDirection } : {}),
         ...(parsedSpacing.lineHeight !== undefined ? { lineHeight: parsedSpacing.lineHeight } : {}),
         ...(parsedSpacing.paragraphGap !== undefined ? { paragraphGap: parsedSpacing.paragraphGap } : {}),
         ...(parsedSpacing.letterSpacing !== undefined ? { letterSpacing: parsedSpacing.letterSpacing } : {}),
@@ -414,6 +431,8 @@ export function audienceProjection(deck: Deck, slideId: string, step: number) {
       ...(slide.backgroundImage ? { backgroundImage: slide.backgroundImage } : {}),
       ...(slide.backgroundScrim !== undefined ? { backgroundScrim: slide.backgroundScrim } : {}),
       ...(slide.transition ? { transition: slide.transition } : {}),
+      ...(slide.duration !== undefined ? { duration: slide.duration } : {}),
+      ...(slide.dir ? { dir: slide.dir } : {}),
       ...(slide.lineHeight !== undefined ? { lineHeight: slide.lineHeight } : {}),
       ...(slide.paragraphGap !== undefined ? { paragraphGap: slide.paragraphGap } : {}),
       ...(slide.letterSpacing !== undefined ? { letterSpacing: slide.letterSpacing } : {}),

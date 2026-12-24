@@ -1,4 +1,5 @@
 import { chunkHandoutPages, resolvePdfLayout, type PdfLayout } from './handouts';
+import { resolveAutoAdvanceDuration } from './kiosk';
 import { markdown, renderInk, renderStage, type Slide, type Stage, type Stroke } from './render';
 import { resolveAspectRatio, resolveTransition } from './slide-options';
 
@@ -104,6 +105,7 @@ async function renderAll(): Promise<void> {
       deckHost.append(sheet);
     }
   } else {
+    if (data.stage.master?.loop === true) deckHost.dataset.loop = 'true';
     for (let i = 0; i < data.frames.length; i++) {
       const frame = data.frames[i];
       const section = document.createElement('section');
@@ -111,6 +113,8 @@ async function renderAll(): Promise<void> {
       section.dataset.slideIndex = String(i);
       section.dataset.slideId = frame.slide.id;
       section.dataset.transition = resolveTransition(frame.slide.transition, data.stage.master?.transition);
+      const dur = resolveAutoAdvanceDuration(frame.slide.duration, data.stage.master?.duration);
+      if (dur !== null) section.dataset.duration = String(dur);
       section.setAttribute('aria-label', `Slide ${i + 1} of ${data.frames.length}`);
       const { stageFrame, stage, ink } = buildStageFrame(ratioSpec.cssRatio, ratioSpec.viewBoxHeight);
       section.append(stageFrame);
