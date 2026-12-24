@@ -10,7 +10,7 @@ import { parseChart, safeMermaid, type ChartData } from './fence-validation';
 import { matchSupOrSub } from './inline-format';
 import { parseSlideLink } from './slide-link';
 import { parseCellSpanDirective, parseTableFence, renderTableFenceHtml } from './table-fence';
-import { backgroundStyles, isDarkTheme, metadataPositions, resolveAspectRatio, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
+import { backgroundStyles, isDarkTheme, metadataPositions, resolveAspectRatio, resolveTransition, themePresets as builtInThemePresets, type BackgroundStyle, type DocumentMeta } from './slide-options';
 import { buildMasterFontFaceCss, defaultMonoFontStack, defaultSansFontStack, effectiveRoleFontFamily, fontRoles } from './font-family';
 
 export { parseChart, safeMermaid, type ChartData, type DocumentMeta };
@@ -27,6 +27,7 @@ export interface Slide {
   background?: string;
   backgroundImage?: string;
   backgroundScrim?: number;
+  transition?: string;
   eyebrow?: string;
   subtitle?: string;
   accentBar?: string;
@@ -1137,6 +1138,9 @@ function setAppearance(host: HTMLElement, stage: Stage, slide?: Slide): void {
   const effectiveBg = backgroundStyles.includes(rawBg as BackgroundStyle) ? rawBg : 'solid';
   if (effectiveBg !== 'solid') host.dataset.background = effectiveBg;
   else delete host.dataset.background;
+  const effectiveTransition = resolveTransition(slide?.transition, stage.master?.transition);
+  if (effectiveTransition !== 'none') host.dataset.transition = effectiveTransition;
+  else delete host.dataset.transition;
   if (stage.master?.backdrop === 'drift') host.dataset.backdrop = 'drift';
   else delete host.dataset.backdrop;
   const rawBgImage = slide?.backgroundImage === 'none'

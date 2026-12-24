@@ -1,9 +1,9 @@
-import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideTheme, setSlideTransition, setTheme, themeNames, type DocumentMetaField } from './source-edit';
 import { builtInTemplates, type DeckTemplateOption } from './templates';
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage } from './stage-view';
 import { masterSamples } from './master-samples';
-import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, type MetadataKey } from './slide-options';
+import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, metadataValues, transitionPresets, type MetadataKey } from './slide-options';
 import { preferredScrollBehavior } from './a11y';
 import { validFontFamily } from './font-family';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
@@ -788,6 +788,20 @@ async function updatePreview(): Promise<void> {
       });
       slideBgImgLabel.append(slideBgImgInput);
       fields.append(slideBgImgLabel);
+      const slideTransitionLabel = document.createElement('label');
+      slideTransitionLabel.textContent = 'Transition';
+      const slideTransitionSelect = document.createElement('select');
+      slideTransitionSelect.setAttribute('aria-label', `Transition override for slide ${slide.index + 1}`);
+      slideTransitionSelect.add(new Option('Inherit master transition', ''));
+      for (const preset of transitionPresets) slideTransitionSelect.add(new Option(optionLabel(preset), preset));
+      slideTransitionSelect.value = slide.transition || '';
+      slideTransitionSelect.disabled = !canEditPreview();
+      slideTransitionSelect.addEventListener('change', () => {
+        try { editSource(setSlideTransition(sourceInput.value, slide.id, slideTransitionSelect.value || undefined)); }
+        catch (error) { errorNotice(error); }
+      });
+      slideTransitionLabel.append(slideTransitionSelect);
+      fields.append(slideTransitionLabel);
       for (const position of metadataPositions) {
         const field = `metadata${position}` as MetadataKey;
         const fieldLabel = document.createElement('label');
@@ -1067,6 +1081,7 @@ const masterFields: MasterField[] = [
   { section: 'Theme', name: 'accent', label: 'Accent', type: 'color' },
   { section: 'Theme', name: 'muted', label: 'Muted text', type: 'color' },
   { section: 'Theme', name: 'aspectRatio', label: 'Slide size', type: 'select', fallback: '16:9' },
+  { section: 'Theme', name: 'transition', label: 'Slide transition', type: 'select', fallback: 'none' },
   { section: 'Theme', name: 'background', label: 'Background style', type: 'select', fallback: 'solid' },
   { section: 'Theme', name: 'backgroundImage', label: 'Background image', type: 'text' },
   { section: 'Heading', name: 'headingPlacement', label: 'Heading placement', type: 'select', fallback: 'left' },
@@ -1135,6 +1150,7 @@ function openSettings(): void {
       } else {
         const options = field.name === 'theme' ? themeNames.map(name => [name, name])
           : field.name === 'aspectRatio' ? aspectRatios.map(ratio => [ratio, aspectRatioSpecs[ratio].label])
+          : field.name === 'transition' ? transitionPresets.map(preset => [preset, preset])
           : field.name === 'background' ? backgroundStyles.map(style => [style, style])
           : field.name === 'headingPlacement' ? [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]
           : [

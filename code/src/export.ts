@@ -65,10 +65,29 @@ const viewerControlScript = `(() => {
   const counter = document.getElementById('export-counter');
   if (!slides.length || !prev || !next || !modeBtn || !counter) return;
   let index = 0;
+  let prevIdx = 0;
   let single = true;
   const update = () => {
     document.body.dataset.mode = single ? 'single' : 'continuous';
-    slides.forEach((el, idx) => el.setAttribute('data-active', String(idx === index)));
+    const dir = index < prevIdx ? 'backward' : 'forward';
+    slides.forEach((el, idx) => {
+      el.setAttribute('data-active', String(idx === index));
+      if (single && idx === index && index !== prevIdx) {
+        const preset = el.getAttribute('data-transition') || 'none';
+        const stg = el.querySelector('.stage');
+        if (stg instanceof HTMLElement) {
+          if (preset !== 'none' && preset !== 'cut' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            stg.dataset.transitionRun = preset + '-' + dir;
+            stg.style.animation = 'none';
+            void stg.offsetWidth;
+            stg.style.removeProperty('animation');
+          } else {
+            delete stg.dataset.transitionRun;
+          }
+        }
+      }
+    });
+    prevIdx = index;
     counter.textContent = single ? (index + 1) + ' / ' + slides.length : slides.length + (slides.length === 1 ? ' slide' : ' slides');
     prev.disabled = !single || index <= 0;
     next.disabled = !single || index >= slides.length - 1;

@@ -1055,7 +1055,17 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 }
 .presentation-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: calc(100dvh - 54px); background: #172237; color: #f5f7fc; }
 .presentation-main { min-width: 0; padding: clamp(12px, 2vw, 26px); }
-.stage-frame { position: relative; width: 100%; aspect-ratio: var(--slide-aspect, 16 / 9); container-type: inline-size; background: #fff; color: #1b1f24; }
+.stage-frame { position: relative; width: 100%; aspect-ratio: var(--slide-aspect, 16 / 9); container-type: inline-size; background: #fff; color: #1b1f24; overflow: hidden; }
+.stage[data-transition-run="fade-forward"], .stage[data-transition-run="fade-backward"] { animation: slide-transition-fade 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stage[data-transition-run="slide-forward"] { animation: slide-transition-slide-fwd 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stage[data-transition-run="slide-backward"] { animation: slide-transition-slide-bwd 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stage[data-transition-run="push-forward"] { animation: slide-transition-push-fwd 280ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.stage[data-transition-run="push-backward"] { animation: slide-transition-push-bwd 280ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes slide-transition-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide-transition-slide-fwd { from { opacity: 0.25; transform: translateX(7%); } to { opacity: 1; transform: translateX(0); } }
+@keyframes slide-transition-slide-bwd { from { opacity: 0.25; transform: translateX(-7%); } to { opacity: 1; transform: translateX(0); } }
+@keyframes slide-transition-push-fwd { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes slide-transition-push-bwd { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 .stage-frame[data-tool="pen"], .stage-frame[data-tool="highlighter"], .stage-frame[data-tool="eraser"] { touch-action: none; cursor: crosshair; }
 .stage-frame > .stage { font-size: clamp(12px, 2vw, 32px); }
 .stage .slide-content:has(> .slide-markdown > .special-fence[data-kind="mermaid"]),

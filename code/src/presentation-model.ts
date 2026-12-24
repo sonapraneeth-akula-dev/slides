@@ -5,7 +5,7 @@ function content(items: SlideItem[], step: number, slot = ''): string {
   return items.filter(item => item.step === step && item.slot === slot).map(item => item.text).join('\n').trim();
 }
 
-function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 'items' | 'reveals' | 'metadata'> & { section?: string; title?: string; hideTitle?: boolean; hidden?: boolean; theme?: string; background?: string; backgroundImage?: string; backgroundScrim?: number; eyebrow?: string; subtitle?: string; accentBar?: string }): Slide {
+function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 'items' | 'reveals' | 'metadata'> & { section?: string; title?: string; hideTitle?: boolean; hidden?: boolean; theme?: string; background?: string; backgroundImage?: string; backgroundScrim?: number; transition?: string; eyebrow?: string; subtitle?: string; accentBar?: string }): Slide {
   const slots: Record<string, string> = {};
   for (const item of source.items) if (item.slot) slots[item.slot] = content(source.items, 0, item.slot);
   return {
@@ -18,6 +18,7 @@ function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 
     ...(source.background ? { background: source.background } : {}),
     ...(source.backgroundImage ? { backgroundImage: source.backgroundImage } : {}),
     ...(source.backgroundScrim !== undefined ? { backgroundScrim: source.backgroundScrim } : {}),
+    ...(source.transition ? { transition: source.transition } : {}),
     ...(source.eyebrow ? { eyebrow: source.eyebrow } : {}),
     ...(source.subtitle ? { subtitle: source.subtitle } : {}),
     ...(source.accentBar ? { accentBar: source.accentBar } : {}),
@@ -75,6 +76,7 @@ export interface PublicState {
       background?: string;
       backgroundImage?: string;
       backgroundScrim?: number;
+      transition?: string;
       eyebrow?: string;
       subtitle?: string;
       accentBar?: string;

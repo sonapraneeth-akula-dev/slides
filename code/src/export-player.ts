@@ -1,5 +1,5 @@
 import { renderInk, renderStage, type Slide, type Stage, type Stroke } from './render';
-import { resolveAspectRatio } from './slide-options';
+import { resolveAspectRatio, resolveTransition } from './slide-options';
 
 export interface ExportFrame {
   slide: Slide;
@@ -29,6 +29,7 @@ async function renderAll(): Promise<void> {
     section.className = 'export-slide';
     section.dataset.slideIndex = String(i);
     section.dataset.slideId = frame.slide.id;
+    section.dataset.transition = resolveTransition(frame.slide.transition, data.stage.master?.transition);
     section.setAttribute('aria-label', `Slide ${i + 1} of ${data.frames.length}`);
     const ratioSpec = resolveAspectRatio(data.stage.master?.aspectRatio);
     const stageFrame = document.createElement('div');

@@ -182,7 +182,7 @@ Audience sees this.
   await expect(page.locator('#settings-fields legend')).toHaveText([
     'Theme', 'Heading', 'Body', 'Code', 'Placements', 'Margins', 'Padding', 'Document'
   ]);
-  await expect(page.locator('#settings-fields select')).toHaveCount(24);
+  await expect(page.locator('#settings-fields select')).toHaveCount(25);
   await expect(page.getByLabel('Slide number in footer')).toHaveCount(0);
   const samples = page.locator('#master-preview .sample-list button');
   const viewer = page.locator('#master-preview .sample-viewer');

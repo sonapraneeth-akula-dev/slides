@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, themeNames, type AspectRatio, type BackgroundStyle, type MetadataKey } from './slide-options';
+import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, themeNames, transitionPresets, type AspectRatio, type BackgroundStyle, type MetadataKey, type TransitionPreset } from './slide-options';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 
 export type MasterValue = string | number | boolean;
@@ -152,7 +152,7 @@ export function clearTheme(source: string): string {
 }
 
 export function setMaster(source: string, field: string, value?: MasterValue): string {
-  if (!/^(surface|text|accent|muted|aspectRatio|headingFont|headingFontFile|headingPlacement|bodyFont|bodyFontFile|codeFont|codeFontFile|headingSize|bodySize|codeSize|background|backgroundImage|backgroundScrim|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
+  if (!/^(surface|text|accent|muted|aspectRatio|transition|headingFont|headingFontFile|headingPlacement|bodyFont|bodyFontFile|codeFont|codeFontFile|headingSize|bodySize|codeSize|background|backgroundImage|backgroundScrim|backdrop|logo|footer|footerNumber|(margin|padding)(Top|Right|Bottom|Left)|metadata(Top|Bottom)(Left|Center|Right))$/.test(field)) {
     throw new Error(`Unknown master field: ${field}`);
   }
   if ((field === 'headingFontFile' || field === 'bodyFontFile' || field === 'codeFontFile') && value !== undefined) {
@@ -162,6 +162,9 @@ export function setMaster(source: string, field: string, value?: MasterValue): s
   }
   if (field === 'aspectRatio' && value !== undefined && !aspectRatios.includes(String(value) as AspectRatio)) {
     throw new Error(`Unknown aspectRatio: ${value}`);
+  }
+  if (field === 'transition' && value !== undefined && !transitionPresets.includes(String(value) as TransitionPreset)) {
+    throw new Error(`Unknown transition: ${value}`);
   }
   if (field === 'background' && value !== undefined && !backgroundStyles.includes(String(value) as BackgroundStyle)) {
     throw new Error(`Unknown background: ${value}`);
@@ -297,6 +300,13 @@ export function setSlideBackgroundImage(source: string, slideId: string, backgro
     throw new Error('Slide backgroundImage must be assets/<path> or "none".');
   }
   return changeSlideAttribute(source, slideId, 'backgroundImage', backgroundImage);
+}
+
+export function setSlideTransition(source: string, slideId: string, transition?: string): string {
+  if (transition !== undefined && !transitionPresets.includes(transition as TransitionPreset)) {
+    throw new Error(`Unknown slide transition: ${transition}`);
+  }
+  return changeSlideAttribute(source, slideId, 'transition', transition);
 }
 
 export function setSlideMetadata(source: string, slideId: string, key: MetadataKey, value?: string): string {
@@ -599,7 +609,7 @@ function sourceSlides(source: string): SlideIds[] | null {
       offset += spaces;
       const attribute = /^([a-zA-Z][\w-]*)="([^"]*)"(?:\s+|$)/.exec(rest);
       if (!attribute || attributes.has(attribute[1]) ||
-          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
+          !['id', 'parent', 'layout', 'section', 'title', 'hideTitle', 'hidden', 'theme', 'background', 'backgroundImage', 'backgroundScrim', 'transition', 'eyebrow', 'subtitle', 'accentBar'].includes(attribute[1]) &&
           !metadataPositions.some(position => attribute[1] === `metadata${position}`)) return null;
       const start = offset + attribute[1].length + 2;
       attributes.set(attribute[1], { value: attribute[2], start, end: start + attribute[2].length });

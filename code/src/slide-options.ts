@@ -6,6 +6,19 @@ export const layouts = [
 export const backgroundStyles = ['solid', 'gradient', 'band', 'dots', 'grid'] as const;
 export type BackgroundStyle = typeof backgroundStyles[number];
 
+export const transitionPresets = ['none', 'fade', 'slide', 'push', 'cut'] as const;
+export type TransitionPreset = typeof transitionPresets[number];
+
+export function resolveTransition(slideTransition: unknown, masterTransition?: unknown): TransitionPreset {
+  if (typeof slideTransition === 'string' && transitionPresets.includes(slideTransition as TransitionPreset)) {
+    return slideTransition as TransitionPreset;
+  }
+  if (typeof masterTransition === 'string' && transitionPresets.includes(masterTransition as TransitionPreset)) {
+    return masterTransition as TransitionPreset;
+  }
+  return 'none';
+}
+
 export const aspectRatios = ['16:9', '16:10', '4:3', 'A4', 'Letter'] as const;
 export type AspectRatio = typeof aspectRatios[number];
 
