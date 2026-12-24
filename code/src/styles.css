@@ -723,6 +723,39 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
   font-weight: 800;
   flex: none;
 }
+.stage .ui-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.18em;
+  color: var(--icon-color, currentColor);
+  flex: none;
+}
+.stage .ui-icon[data-size="sm"] { width: 0.9em; height: 0.9em; }
+.stage .ui-icon[data-size="lg"] { width: 1.55em; height: 1.55em; }
+.stage .ui-icon[data-tone="accent"] { --icon-color: var(--slide-accent); }
+.stage .ui-icon[data-tone="muted"] { --icon-color: var(--slide-muted); }
+.stage .ui-icon[data-tone="blue"] { --icon-color: #2563eb; }
+.stage .ui-icon[data-tone="teal"] { --icon-color: #0d9488; }
+.stage .ui-icon[data-tone="green"] { --icon-color: #059669; }
+.stage .ui-icon[data-tone="amber"] { --icon-color: #d97706; }
+.stage .ui-icon[data-tone="red"] { --icon-color: #dc2626; }
+.stage .ui-icon[data-tone="purple"] { --icon-color: #7c3aed; }
+.stage .ui-icon svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.stage .card-head-left > .ui-icon {
+  width: 1.5cqw;
+  height: 1.5cqw;
+}
 .stage .component-card[data-accent="top"] .card-head-left > .component-title {
   margin: 0;
   color: #0f172a;

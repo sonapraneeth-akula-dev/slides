@@ -43,7 +43,7 @@
 - [x] **B-08 (`#46` · S–M · Very High)** — Advanced ECharts Suite (Stacked Bar, Combo, Histogram, Boxplot, Heatmap, Waterfall, Funnel, Radar, Treemap)
 - [x] **B-09 (`#47` · S–M · High)** — Local CSV / JSON File-Linked Charts
 - [x] **B-10 (`#59` · S · Med-High)** — Declarative Fragment Reveal Effects (`fade-up`, `scale`, `highlight`)
-- [ ] **B-11 (`#45` · S · Med-High)** — Bundled Offline SVG `<Icon>` Component
+- [x] **B-11 (`#45` · S · Med-High)** — Bundled Offline SVG `<Icon>` Component
 - [ ] **B-12 (`#63` · XS–S · Medium)** — Auto-Advance Timings & Kiosk Loop Mode
 - [ ] **B-13 (`#37` · S · Medium)** — RTL & BiDi (`dir="rtl|auto"`) Slide Support
 - [ ] **B-14 (`#17` · S–M · High)** — Interactive `<SlideZoom>` / `<SectionZoom>` Cards

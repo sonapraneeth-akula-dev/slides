@@ -10,6 +10,7 @@ import { chartPointCount, formatChartPointAnnouncement, metadataAriaLabel, resol
 import { resolveLinkedChartData } from './chart-data-file';
 import { buildChartAccessibleRows, buildEChartsOption } from './chart-options';
 import { parseChart, parseChartOrLinkedSpec, safeMermaid, type ChartData } from './fence-validation';
+import { isValidIconName, renderIconHtml } from './icons';
 import { matchSupOrSub } from './inline-format';
 import { parseSlideLink } from './slide-link';
 import { parseCellSpanDirective, parseTableFence, renderTableFenceHtml } from './table-fence';
@@ -283,9 +284,12 @@ md.renderer.rules.component_open = (tokens, index) => {
       : (meta.tone && meta.tone !== 'dark' ? meta.tone : 'blue');
     const badgePill = meta.badge ? `<span class="ui-badge" data-tone="${escapeHtml(badgeTone)}">${escapeHtml(meta.badge)}</span>` : '';
     const numHtml = meta.num ? `<span class="card-num">${escapeHtml(meta.num)}</span>` : '';
+    const iconHtml = meta.icon && isValidIconName(meta.icon.trim().toLowerCase())
+      ? renderIconHtml({ name: meta.icon, tone: meta.tone && meta.tone !== 'dark' ? meta.tone : 'accent' })
+      : '';
     const titleEl = meta.title ? `<p class="component-title">${escapeHtml(meta.title)}</p>` : '';
-    const headerBlock = meta.badgerow === 'right' || numHtml
-      ? `<div class="card-head-bar"><div class="card-head-left">${numHtml}${titleEl}</div>${badgePill}</div>`
+    const headerBlock = meta.badgerow === 'right' || numHtml || iconHtml
+      ? `<div class="card-head-bar"><div class="card-head-left">${iconHtml}${numHtml}${titleEl}</div>${badgePill}</div>`
       : badgePill && meta.badgerow === 'inline'
         ? `<div class="card-head-inline">${badgePill}${titleEl}</div>`
         : `${badgePill ? `<div class="card-badge-top">${badgePill}</div>` : ''}${titleEl}`;
@@ -432,6 +436,28 @@ md.renderer.rules.badge_pill = (tokens, index) => {
   const { content, meta } = tokens[index];
   const tone = (meta as { tone?: string } | null)?.tone || 'blue';
   return `<span class="ui-badge" data-tone="${escapeHtml(tone)}">${md.renderInline(content)}</span>`;
+};
+md.inline.ruler.before('escape', 'icon_inline', (state, silent) => {
+  if (state.src.charCodeAt(state.pos) !== 0x3c) return false;
+  const match = /^<Icon((?:\s+[a-z]+="[^"<>{}]*")+)\s*\/>/.exec(state.src.slice(state.pos));
+  if (!match) return false;
+  const attrs = Object.fromEntries([...match[1].matchAll(/([a-z]+)="([^"]*)"/g)].map(item => [item[1], item[2]]));
+  if (!attrs.name) return false;
+  if (!silent) {
+    const token = state.push('icon_inline', '', 0);
+    token.meta = attrs;
+  }
+  state.pos += match[0].length;
+  return true;
+});
+md.renderer.rules.icon_inline = (tokens, index) => {
+  const meta = (tokens[index].meta ?? {}) as Record<string, string>;
+  return renderIconHtml({
+    name: meta.name ?? '',
+    tone: meta.tone,
+    size: meta.size,
+    label: meta.label,
+  });
 };
 md.renderer.rules.link_open = (tokens, index, options, _env, self) => {
   const rawHref = String(tokens[index].attrGet('href') ?? '');

@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { compileDeck, type Compilation } from './deck';
 import { parseChartOrLinkedSpec, safeMermaid } from './fence-validation';
+import { isValidIconName } from './icons';
 import { hasSymlink, libraryRoot } from './library';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 import { parseSlideLink } from './slide-link';
@@ -286,16 +287,43 @@ export async function lintDeck(
           if (from && to) flowArrows.push({ from, to, line: item.line });
         }
       }
+      const strippedCode = item.text.replace(/`+[^`]*`+/g, match => ' '.repeat(match.length));
+      for (const iconMatch of strippedCode.matchAll(/<Icon\b([^>]*)\/>/g)) {
+        const iconName = /\bname="([^"]*)"/.exec(iconMatch[1])?.[1];
+        if (!iconName || !isValidIconName(iconName.trim().toLowerCase())) {
+          diagnostics.push({
+            line: item.line,
+            column: (iconMatch.index ?? 0) + 1,
+            severity: 'warning',
+            code: 'ICON_UNKNOWN',
+            message: `Unknown bundled icon "${iconName ?? ''}"`,
+            slideId: slide.id,
+            sourceSpan: spanForLine(lines, item.line, (iconMatch.index ?? 0) + 1),
+          });
+        }
+      }
+      for (const cardIconMatch of strippedCode.matchAll(/<Card\b[^>]*\bicon="([^"]*)"/g)) {
+        if (!isValidIconName(cardIconMatch[1].trim().toLowerCase())) {
+          diagnostics.push({
+            line: item.line,
+            column: (cardIconMatch.index ?? 0) + 1,
+            severity: 'warning',
+            code: 'ICON_UNKNOWN',
+            message: `Unknown Card icon "${cardIconMatch[1]}"`,
+            slideId: slide.id,
+            sourceSpan: spanForLine(lines, item.line, (cardIconMatch.index ?? 0) + 1),
+          });
+        }
+      }
       if (/^<Panels\b/.test(trimmed)) { panelsDepth++; continue; }
       if (trimmed === '</Panels>') { if (panelsDepth > 0) panelsDepth--; continue; }
       if (/^<(?:Banner|Box|Card|Split|Cards|Steps|BadgeList|Table)\b/.test(trimmed)) { structuredDepth++; continue; }
       if (/^<\/(?:Banner|Box|Card|Split|Cards|Steps|BadgeList|Table)>$/.test(trimmed)) { if (structuredDepth > 0) structuredDepth--; continue; }
-      const isComponentWrapper = /^<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Step|Panels|Panel|Split|Stack|Steps|StepItem|SectionLabel|BadgeList|BadgeRow|Table)\b.*>$/.test(trimmed) || /^<(?:Arrow|Stat)\b.*\/>$/.test(trimmed);
+      const isComponentWrapper = /^<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Step|Panels|Panel|Split|Stack|Steps|StepItem|SectionLabel|BadgeList|BadgeRow|Table)\b.*>$/.test(trimmed) || /^<(?:Arrow|Stat|Icon)\b.*\/>$/.test(trimmed);
       if (trimmed && flowDepth === 0 && panelsDepth === 0 && structuredDepth === 0 && !isComponentWrapper) {
         proseLines++;
         proseChars += trimmed.length;
       }
-      const strippedCode = item.text.replace(/`+[^`]*`+/g, match => ' '.repeat(match.length));
       for (const match of strippedCode.matchAll(imagePattern)) {
         const alt = match[1].trim();
         const src = match[2];
