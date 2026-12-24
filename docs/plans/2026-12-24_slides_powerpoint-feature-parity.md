@@ -1,7 +1,8 @@
 # PowerPoint Feature Parity & Prioritized Roadmap for `slides`
 
 - **Date**: 2026-12-24
-- **Status**: Reference Analysis & Prioritized Backlog
+- **Status**: Implemented — Reachable Parity Ceiling Achieved (`66 / 88` Full + `3 / 88` Bounded = `69 / 88` Implemented; `19 / 88` Intentionally Excluded)
+- **Implementation Tracker**: [2026-12-24_slides_implementation-todo.md](2026-12-24_slides_implementation-todo.md) (`17 / 17` Track A + `24 / 24` Track B complete)
 - **Codebase Audited**: `code/src/`, `code/STATUS.md`, `code/ASSUMPTIONS.md`
 - **Design Baseline**: [Discovery](2026-09-21_slides_discovery.md) · [Technical Design](2026-09-22_slides_technical-design.md) · [PRD](../prds/2026-09-26_slides_prd.md)
 
@@ -21,12 +22,12 @@ Evaluating `slides` against Microsoft PowerPoint therefore answers two distinct 
 
 Across **88 standard PowerPoint capabilities** grouped into 10 functional domains:
 
-- **Currently Implemented (`✅`)**: **28 / 88 (31.8%)**
-- **Partially Implemented (`🟡`)**: **17 / 88 (19.3%)** → **14 of 17 (82%)** can be completed fully; **3 of 17** hit intentional architectural boundaries.
-- **Currently Covered (`✅` + `🟡`)**: **45 / 88 (51.1%)**
-- **Not Implemented (`❌`)**: **43 / 88 (48.9%)** → **24 of 43 (56%)** can be implemented cleanly; **19 of 43** conflict with explicit Non-Goals.
-- **Reachable Full Parity Ceiling**: **`66 / 88 (75.0%)` full features** (**`69 / 88 (78.4%)`** including the 3 bounded partials), while keeping 100% plain-text Git-diffable decks and zero cloud dependencies.
-- *(Note on internal PRD progress: across `slides`'s own 125 PRD user stories, 2 are complete, 74 partial, and 49 open; permissioned custom JSX/React execution is currently deferred.)*
+- **Baseline Before Roadmap (`✅` + `🟡`)**: `28 / 88 (31.8%)` full + `17 / 88 (19.3%)` partial (`45 / 88` covered; `43 / 88` missing).
+- **Post-Roadmap Implemented State (`A-01`..`A-17` + `B-01`..`B-24` Complete)**:
+  - **Fully Implemented (`✅`)**: **`66 / 88 (75.0%)`** (`28` baseline + `14` Track A completions + `24` Track B new capabilities)
+  - **Bounded Local Enhancements (`🟡`)**: **`3 / 88 (3.4%)`** (`A-15` inline formatting, `A-16` preview wording edits, `A-17` offline LAN QR share)
+  - **Total Implemented (`✅` + `🟡`)**: **`69 / 88 (78.4%)`** — **`100%` of all `69` architecturally compatible capabilities** (`0` implementable backlog items remaining)
+  - **Intentionally Excluded (`❌`)**: **`19 / 88 (21.6%)`** (conflict with plain-text Markdown, single-owner `127.0.0.1` privacy, or zero-cloud Non-Goals)
 
 ### Domain Summary: Current vs. Reachable State
 
