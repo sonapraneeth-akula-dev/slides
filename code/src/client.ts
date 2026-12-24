@@ -1751,7 +1751,7 @@ async function downloadArtifact(
   path: string,
   format: ClientExportFormat,
   includeMarks = true,
-  extra?: { readonly slideId?: string; readonly pdfLayout?: PdfLayout },
+  extra?: { readonly slideId?: string; readonly pdfLayout?: PdfLayout; readonly passphrase?: string },
 ): Promise<void> {
   if (exporting) return;
   exporting = true;
@@ -1766,6 +1766,7 @@ async function downloadArtifact(
         includeMarks,
         ...(extra?.slideId ? { slideId: extra.slideId } : {}),
         ...(format === 'pdf' && extra?.pdfLayout && extra.pdfLayout !== 'slides' ? { pdfLayout: extra.pdfLayout } : {}),
+        ...(format === 'html' && extra?.passphrase ? { passphrase: extra.passphrase } : {}),
       }),
     });
     let response = await send();
@@ -1807,14 +1808,16 @@ async function exportFromEditor(format: ClientExportFormat): Promise<void> {
   if (!canEditPreview() || !deckId) { notify('Fix diagnostics before exporting.'); return; }
   const rawLayout = $<HTMLSelectElement>('export-pdf-layout').value;
   const pdfLayout = isValidPdfLayout(rawLayout) ? rawLayout : 'slides';
-  await downloadArtifact(`/api/decks/${encodeURIComponent(deckId)}/export`, format, false, { pdfLayout });
+  const passphrase = $<HTMLInputElement>('export-html-passphrase').value;
+  await downloadArtifact(`/api/decks/${encodeURIComponent(deckId)}/export`, format, false, { pdfLayout, passphrase });
 }
 
 async function exportFromPresenter(format: ClientExportFormat, includeMarks = true): Promise<void> {
   if (!session) return;
   const rawLayout = $<HTMLSelectElement>('presenter-export-pdf-layout').value;
   const pdfLayout = isValidPdfLayout(rawLayout) ? rawLayout : 'slides';
-  await downloadArtifact(`/api/sessions/${encodeURIComponent(session.sessionId)}/export`, format, includeMarks, { pdfLayout });
+  const passphrase = $<HTMLInputElement>('presenter-export-html-passphrase').value;
+  await downloadArtifact(`/api/sessions/${encodeURIComponent(session.sessionId)}/export`, format, includeMarks, { pdfLayout, passphrase });
 }
 async function startPresentation(): Promise<void> {
   clearTimeout(saveTimer);

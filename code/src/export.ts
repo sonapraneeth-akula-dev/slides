@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Deck as SourceDeck } from './deck';
 import { playableDeck, referencedAssets } from './deck';
+import { buildEncryptedExportHtml, encryptHtmlPayload, normalizeExportPassphrase } from './encrypted-export';
 import type { ExportDocumentData, ExportFrame } from './export-player';
 import { buildMasterFontFaceCss } from './font-family';
 import { buildHandoutCss, resolvePdfLayout, type PdfLayout } from './handouts';
@@ -28,6 +29,7 @@ export interface ExportOptions {
   includeMarks?: boolean;
   slideId?: string;
   pdfLayout?: PdfLayout;
+  passphrase?: string;
 }
 
 function buildExportLayoutCss(spec: AspectRatioSpec): string {
@@ -451,7 +453,14 @@ async function renderArtifact(
   format: ExportFormat,
   annotated: boolean,
   singleSlideId?: string,
+  passphrase?: string,
 ): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; filename: string }> {
+  let validPassphrase: string | undefined;
+  try {
+    validPassphrase = format === 'html' ? normalizeExportPassphrase(passphrase) : undefined;
+  } catch (err) {
+    throw new LibraryError(400, err instanceof Error ? err.message : 'Invalid passphrase');
+  }
   const ratioSpec = resolveAspectRatio(data.stage.master?.aspectRatio);
   const pdfSpec = format === 'pdf' ? resolvePdfLayout(data.pdfLayout, ratioSpec) : resolvePdfLayout('slides', ratioSpec);
   const isImageFormat = format === 'png' || format === 'jpg' || format === 'svg';
@@ -463,9 +472,14 @@ async function renderArtifact(
   const css = pdfSpec.id !== 'slides'
     ? `${baseExportCss}\n${buildHandoutCss(pdfSpec, ratioSpec.cssRatio)}`
     : baseExportCss;
-  const filename = exportFilename(data.stage.title, format, annotated, format === 'pdf' ? pdfSpec.filenameSuffix : '');
+  const filename = exportFilename(
+    data.stage.title,
+    format,
+    annotated,
+    format === 'pdf' ? pdfSpec.filenameSuffix : validPassphrase ? '-encrypted' : '',
+  );
   if (!browserInfo) {
-    if (format === 'pdf' || format === 'png' || format === 'jpg' || format === 'svg') {
+    if (format === 'pdf' || isImageFormat || validPassphrase) {
       throw new LibraryError(503, `Chromium browser not found; install Microsoft Edge, Google Chrome, or Playwright Chromium to export ${format.toUpperCase()}`);
     }
     const fallbackHtml = bootstrapRenderHtml(data.stage.title, css, playerJs, data, true);
@@ -473,6 +487,9 @@ async function renderArtifact(
   }
   if (!browserInfo.chromium) {
     if (format === 'html') {
+      if (validPassphrase) {
+        throw new LibraryError(503, 'Playwright runtime required for passphrase-encrypted HTML export');
+      }
       const fallbackHtml = bootstrapRenderHtml(data.stage.title, css, playerJs, data, true);
       return { bytes: new Uint8Array(Buffer.from(fallbackHtml, 'utf8')), mime: 'text/html; charset=utf-8', filename };
     }
@@ -530,6 +547,20 @@ async function renderArtifact(
     }
     const staticInnerHtml = await page.locator('#export-deck').innerHTML();
     const embeddedFontsCss = buildMasterFontFaceCss(data.stage.master, rel => data.stage.assetMap?.[rel] ?? null);
+    if (validPassphrase) {
+      const fullCss = embeddedFontsCss ? `${embeddedFontsCss}\n${css}` : css;
+      const envelope = await encryptHtmlPayload(
+        {
+          title: data.stage.title,
+          fullCss,
+          renderedInnerHtml: staticInnerHtml,
+          loop: data.stage.master?.loop === true,
+        },
+        validPassphrase,
+      );
+      const encHtml = buildEncryptedExportHtml(envelope, viewerControlScript, inlineFaviconHref);
+      return { bytes: new Uint8Array(Buffer.from(encHtml, 'utf8')), mime: 'text/html; charset=utf-8', filename };
+    }
     const html = wrapStaticHtml(data.stage.title, css, staticInnerHtml, data.stage.docMeta, embeddedFontsCss, data.stage.master?.loop === true);
     return { bytes: new Uint8Array(Buffer.from(html, 'utf8')), mime: 'text/html; charset=utf-8', filename };
   } finally {
@@ -563,7 +594,7 @@ export async function exportDeckArtifact(deckId: string, options: ExportOptions)
     buildFrames(playable, assetMap, [], options.revealMode === 'steps' ? 'steps' : 'final', pdfLayout),
     options.slideId,
   );
-  return renderArtifact(data, options.format, false, options.slideId);
+  return renderArtifact(data, options.format, false, options.slideId, options.passphrase);
 }
 
 export async function exportTalkArtifact(talk: Talk, options: ExportOptions) {
@@ -591,5 +622,5 @@ export async function exportTalkArtifact(talk: Talk, options: ExportOptions) {
     buildFrames(talk.deck, assetMap, strokes, options.revealMode === 'steps' ? 'steps' : 'final', pdfLayout),
     options.slideId,
   );
-  return renderArtifact(data, options.format, includeMarks && strokes.length > 0, options.slideId);
+  return renderArtifact(data, options.format, includeMarks && strokes.length > 0, options.slideId, options.passphrase);
 }

@@ -6,6 +6,7 @@ import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId
 import { checkAssetAtDirectory, lintDeck } from './lint';
 import { clearSavedTalkMarks, createTalk, endTalk, event, getTalk, localAudienceStream, persistTalkMarks, presenterStream, privateState, publicState, publicViewers, restoreTalkMarks, setPointer, setViewport, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
 import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type ExportOptions } from './export';
+import { normalizeExportPassphrase } from './encrypted-export';
 import { isValidPdfLayout } from './handouts';
 import { presenterSession, publicSnapshot, renderDeck } from './presentation-model';
 import { extractImportableSlides, importSlideBlocksIntoSource, rewriteSlideBlockAssets } from './reuse-slides';
@@ -167,12 +168,19 @@ function parseExportRequest(data: Record<string, unknown>): ExportOptions {
   if (data.pdfLayout !== undefined && !isValidPdfLayout(data.pdfLayout)) {
     throw new LibraryError(400, 'Invalid pdfLayout');
   }
+  let passphrase: string | undefined;
+  try {
+    passphrase = normalizeExportPassphrase(data.passphrase);
+  } catch (err) {
+    throw new LibraryError(400, err instanceof Error ? err.message : 'Invalid passphrase');
+  }
   return {
     format: data.format as ExportFormat,
     revealMode: data.revealMode === 'steps' ? 'steps' : 'final',
     includeMarks: data.includeMarks !== false,
     ...(typeof data.slideId === 'string' ? { slideId: data.slideId } : {}),
     ...(isValidPdfLayout(data.pdfLayout) ? { pdfLayout: data.pdfLayout } : {}),
+    ...(passphrase ? { passphrase } : {}),
   };
 }
 
