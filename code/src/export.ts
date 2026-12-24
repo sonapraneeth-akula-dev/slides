@@ -8,6 +8,7 @@ import type { Deck as SourceDeck } from './deck';
 import { playableDeck, referencedAssets } from './deck';
 import type { ExportDocumentData, ExportFrame } from './export-player';
 import { buildMasterFontFaceCss } from './font-family';
+import { buildHandoutCss, resolvePdfLayout, type PdfLayout } from './handouts';
 import { LibraryError, openDeck } from './library';
 import { renderDeck } from './presentation-model';
 import type { Stroke } from './render';
@@ -26,6 +27,7 @@ export interface ExportOptions {
   revealMode?: RevealExportMode;
   includeMarks?: boolean;
   slideId?: string;
+  pdfLayout?: PdfLayout;
 }
 
 function buildExportLayoutCss(spec: AspectRatioSpec): string {
@@ -211,8 +213,17 @@ export function buildSlideSvgDocument(frameOuterHtml: string, fullCss: string, w
   ].join('\n');
 }
 
-function buildFrames(sourceDeck: SourceDeck, assetMap: Record<string, string>, strokes: Stroke[], revealMode: RevealExportMode): ExportDocumentData {
+function buildFrames(
+  sourceDeck: SourceDeck,
+  assetMap: Record<string, string>,
+  strokes: Stroke[],
+  revealMode: RevealExportMode,
+  pdfLayout?: PdfLayout,
+): ExportDocumentData {
   const rendered = renderDeck(sourceDeck);
+  const notesBySlideId = pdfLayout === 'notes'
+    ? new Map(sourceDeck.slides.map(src => [src.id, src.notes.join('\n')]))
+    : null;
   const stage = {
     title: rendered.title,
     ...(rendered.docMeta ? { docMeta: rendered.docMeta } : {}),
@@ -228,14 +239,20 @@ function buildFrames(sourceDeck: SourceDeck, assetMap: Record<string, string>, s
       ? Array.from({ length: slide.reveals.length + 1 }, (_, step) => step)
       : [slide.reveals.length];
     for (const step of steps) {
+      const slideNotes = notesBySlideId?.get(slide.id);
       frames.push({
         slide,
         step,
         strokes: strokes.filter(stroke => stroke.slideId === slide.id && (stroke.step ?? 0) <= step),
+        ...(slideNotes !== undefined ? { notes: slideNotes } : {}),
       });
     }
   }
-  return { stage, frames };
+  return {
+    stage,
+    frames,
+    ...(pdfLayout && pdfLayout !== 'slides' ? { pdfLayout } : {}),
+  };
 }
 
 const inlineFaviconHref = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="8" y="4" width="22" height="16" fill="#3468d2"/><rect x="2" y="11" width="22" height="16" fill="#ffffff" stroke="#1d4aa0" stroke-width="2"/><rect x="6" y="15" width="11" height="2.6" fill="#152c54"/><rect x="6" y="20" width="8" height="2.2" fill="#3468d2"/><circle cx="18.8" cy="20.8" r="2.5" fill="#e6695f"/></svg>')}`;
@@ -410,13 +427,17 @@ async function renderArtifact(
   singleSlideId?: string,
 ): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; filename: string }> {
   const ratioSpec = resolveAspectRatio(data.stage.master?.aspectRatio);
+  const pdfSpec = format === 'pdf' ? resolvePdfLayout(data.pdfLayout, ratioSpec) : resolvePdfLayout('slides', ratioSpec);
   const isImageFormat = format === 'png' || format === 'jpg' || format === 'svg';
-  const [css, playerJs, browserInfo] = await Promise.all([
+  const [baseExportCss, playerJs, browserInfo] = await Promise.all([
     loadExportCss(ratioSpec),
     loadExportPlayerJs(),
     resolveChromiumExecutable(),
   ]);
-  const filename = exportFilename(data.stage.title, format, annotated);
+  const css = pdfSpec.id !== 'slides'
+    ? `${baseExportCss}\n${buildHandoutCss(pdfSpec, ratioSpec.cssRatio)}`
+    : baseExportCss;
+  const filename = exportFilename(data.stage.title, format, annotated, format === 'pdf' ? pdfSpec.filenameSuffix : '');
   if (!browserInfo) {
     if (format === 'pdf' || format === 'png' || format === 'jpg' || format === 'svg') {
       throw new LibraryError(503, `Chromium browser not found; install Microsoft Edge, Google Chrome, or Playwright Chromium to export ${format.toUpperCase()}`);
@@ -437,7 +458,9 @@ async function renderArtifact(
   }
   const browser = await browserInfo.chromium.launch({ executablePath: browserInfo.executablePath, headless: true });
   try {
-    const context = await browser.newContext({ viewport: { width: ratioSpec.widthPx, height: ratioSpec.heightPx }, reducedMotion: 'reduce' });
+    const viewportW = format === 'pdf' ? pdfSpec.pageWidthPx : ratioSpec.widthPx;
+    const viewportH = format === 'pdf' ? pdfSpec.pageHeightPx : ratioSpec.heightPx;
+    const context = await browser.newContext({ viewport: { width: viewportW, height: viewportH }, reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.route('**/*', route => route.abort());
     await page.setContent(bootstrapRenderHtml(data.stage.title, css, playerJs, data, false, isImageFormat), { waitUntil: 'domcontentloaded' });
@@ -450,8 +473,8 @@ async function renderArtifact(
     if (renderError) throw new LibraryError(500, `Export rendering failed: ${renderError}`);
     if (format === 'pdf') {
       const pdfBuffer = await page.pdf({
-        width: `${ratioSpec.widthPx}px`,
-        height: `${ratioSpec.heightPx}px`,
+        width: `${pdfSpec.pageWidthPx}px`,
+        height: `${pdfSpec.pageHeightPx}px`,
         printBackground: true,
         margin: { top: '0', right: '0', bottom: '0', left: '0' },
       });
@@ -509,8 +532,9 @@ export async function exportDeckArtifact(deckId: string, options: ExportOptions)
     const asset = await readDeckAsset(deckId, rel);
     if (asset) assetMap[rel] = toDataUrl(asset.bytes, asset.mime);
   }
+  const pdfLayout = options.format === 'pdf' ? options.pdfLayout : undefined;
   const data = filterFramesBySlideId(
-    buildFrames(playable, assetMap, [], options.revealMode === 'steps' ? 'steps' : 'final'),
+    buildFrames(playable, assetMap, [], options.revealMode === 'steps' ? 'steps' : 'final', pdfLayout),
     options.slideId,
   );
   return renderArtifact(data, options.format, false, options.slideId);
@@ -536,8 +560,9 @@ export async function exportTalkArtifact(talk: Talk, options: ExportOptions) {
       points: mark.points,
     }))
     : [];
+  const pdfLayout = options.format === 'pdf' ? options.pdfLayout : undefined;
   const data = filterFramesBySlideId(
-    buildFrames(talk.deck, assetMap, strokes, options.revealMode === 'steps' ? 'steps' : 'final'),
+    buildFrames(talk.deck, assetMap, strokes, options.revealMode === 'steps' ? 'steps' : 'final', pdfLayout),
     options.slideId,
   );
   return renderArtifact(data, options.format, includeMarks && strokes.length > 0, options.slideId);

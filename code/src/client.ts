@@ -8,6 +8,7 @@ import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, me
 import { preferredScrollBehavior } from './a11y';
 import { validFontFamily } from './font-family';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
+import { isValidPdfLayout, type PdfLayout } from './handouts';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
 import { computeSorterDropSide, resolveSorterDropTarget } from './sorter';
 import { createTimerState, elapsedSeconds, formatElapsed, formatWallClock, resetTimer, setTimerTarget, timerPace, toggleTimerClock, toggleTimerPause, type PresenterTimerState } from './presenter-timer';
@@ -1564,7 +1565,12 @@ async function sendEvent(action: string, extra: Record<string, unknown> = {}): P
 type ClientExportFormat = 'html' | 'pdf' | 'png' | 'jpg' | 'svg';
 
 let exporting = false;
-async function downloadArtifact(path: string, format: ClientExportFormat, includeMarks = true, slideId?: string): Promise<void> {
+async function downloadArtifact(
+  path: string,
+  format: ClientExportFormat,
+  includeMarks = true,
+  extra?: { readonly slideId?: string; readonly pdfLayout?: PdfLayout },
+): Promise<void> {
   if (exporting) return;
   exporting = true;
   document.querySelectorAll<HTMLDetailsElement>('details.export-menu[open]').forEach(menu => { menu.open = false; });
@@ -1573,7 +1579,12 @@ async function downloadArtifact(path: string, format: ClientExportFormat, includ
     const send = () => fetch(path, {
       method: 'POST',
       headers: { 'X-Slides-Token': token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ format, includeMarks, ...(slideId ? { slideId } : {}) }),
+      body: JSON.stringify({
+        format,
+        includeMarks,
+        ...(extra?.slideId ? { slideId: extra.slideId } : {}),
+        ...(format === 'pdf' && extra?.pdfLayout && extra.pdfLayout !== 'slides' ? { pdfLayout: extra.pdfLayout } : {}),
+      }),
     });
     let response = await send();
     if (response.status === 403 && response.headers.get('content-type')?.includes('application/json')) {
@@ -1612,12 +1623,16 @@ async function exportFromEditor(format: ClientExportFormat): Promise<void> {
   if (!canEditPreview()) { notify('Wait for a valid, current preview before exporting.'); return; }
   if (isDirty() && !(await save())) return;
   if (!canEditPreview() || !deckId) { notify('Fix diagnostics before exporting.'); return; }
-  await downloadArtifact(`/api/decks/${encodeURIComponent(deckId)}/export`, format, false);
+  const rawLayout = $<HTMLSelectElement>('export-pdf-layout').value;
+  const pdfLayout = isValidPdfLayout(rawLayout) ? rawLayout : 'slides';
+  await downloadArtifact(`/api/decks/${encodeURIComponent(deckId)}/export`, format, false, { pdfLayout });
 }
 
 async function exportFromPresenter(format: ClientExportFormat, includeMarks = true): Promise<void> {
   if (!session) return;
-  await downloadArtifact(`/api/sessions/${encodeURIComponent(session.sessionId)}/export`, format, includeMarks);
+  const rawLayout = $<HTMLSelectElement>('presenter-export-pdf-layout').value;
+  const pdfLayout = isValidPdfLayout(rawLayout) ? rawLayout : 'slides';
+  await downloadArtifact(`/api/sessions/${encodeURIComponent(session.sessionId)}/export`, format, includeMarks, { pdfLayout });
 }
 async function startPresentation(): Promise<void> {
   clearTimeout(saveTimer);
