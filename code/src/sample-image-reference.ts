@@ -28,6 +28,11 @@ const audioMimeTypes: Record<string, string> = {
   '.m4a': 'audio/mp4',
 };
 
+const videoMimeTypes: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+};
+
 function parseRelativeAssetPath(src: string): string | null {
   if (typeof src !== 'string' || !src.startsWith('assets/') || src.length > 240) return null;
   const rel = src.slice('assets/'.length);
@@ -57,6 +62,11 @@ export function parseAudioAssetReference(src: string): string | null {
   return rel && audioAssetMimeType(rel) ? rel : null;
 }
 
+export function parseVideoAssetReference(src: string): string | null {
+  const rel = parseRelativeAssetPath(src);
+  return rel && videoAssetMimeType(rel) ? rel : null;
+}
+
 export function assetMimeType(relPath: string): string | null {
   const dot = relPath.lastIndexOf('.');
   if (dot <= 0) return null;
@@ -81,7 +91,13 @@ export function audioAssetMimeType(relPath: string): string | null {
   return audioMimeTypes[relPath.slice(dot).toLowerCase()] ?? null;
 }
 
-export function parseAnyDeckAsset(src: string): { readonly rel: string; readonly mime: string; readonly kind: 'image' | 'font' | 'data' | 'audio' } | null {
+export function videoAssetMimeType(relPath: string): string | null {
+  const dot = relPath.lastIndexOf('.');
+  if (dot <= 0) return null;
+  return videoMimeTypes[relPath.slice(dot).toLowerCase()] ?? null;
+}
+
+export function parseAnyDeckAsset(src: string): { readonly rel: string; readonly mime: string; readonly kind: 'image' | 'font' | 'data' | 'audio' | 'video' } | null {
   const rel = parseRelativeAssetPath(src);
   if (!rel) return null;
   const imgMime = assetMimeType(rel);
@@ -92,5 +108,7 @@ export function parseAnyDeckAsset(src: string): { readonly rel: string; readonly
   if (datMime) return { rel, mime: datMime, kind: 'data' };
   const audMime = audioAssetMimeType(rel);
   if (audMime) return { rel, mime: audMime, kind: 'audio' };
+  const vidMime = videoAssetMimeType(rel);
+  if (vidMime) return { rel, mime: vidMime, kind: 'video' };
   return null;
 }

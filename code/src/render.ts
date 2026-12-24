@@ -6,7 +6,7 @@ import hljs from 'highlight.js/lib/common';
 import DOMPurify from 'dompurify';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github.css';
-import { parseAssetReference, parseAudioAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
+import { parseAssetReference, parseAudioAssetReference, parseVideoAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { chartPointCount, formatChartPointAnnouncement, metadataAriaLabel, resolveChartThemeColors } from './a11y';
 import { resolveLinkedChartData } from './chart-data-file';
 import { buildChartAccessibleRows, buildEChartsOption } from './chart-options';
@@ -105,6 +105,7 @@ const safeAssetBase = /^\/(?:api\/(?:deck-assets|public)\/|assets\/)[A-Za-z0-9/_
 const safeDataImage = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 const safeDataFont = /^data:font\/(?:woff2|woff|ttf);base64,[A-Za-z0-9+/=]+$/;
 const safeDataAudio = /^data:audio\/(?:mpeg|wav|ogg|mp4);base64,[A-Za-z0-9+/=]+$/;
+const safeDataVideo = /^data:video\/(?:mp4|webm);base64,[A-Za-z0-9+/=]+$/;
 md.renderer.rules.image = (tokens, index, _options, env) => {
   const token = tokens[index];
   const alt = token.content || 'Unlabelled image';
@@ -533,6 +534,68 @@ md.renderer.rules.audio_inline = (tokens, index, _options, env) => {
   }
   return `<span class="asset-fallback" role="note">Audio unavailable: ${escapeHtml(label)}</span>`;
 };
+md.inline.ruler.before('escape', 'video_inline', (state, silent) => {
+  if (state.src.charCodeAt(state.pos) !== 0x3c) return false;
+  const match = /^<Video((?:\s+[a-z]+="[^"<>{}]*")+)\s*\/>/.exec(state.src.slice(state.pos));
+  if (!match) return false;
+  const attrs = Object.fromEntries([...match[1].matchAll(/([a-z]+)="([^"]*)"/g)].map(item => [item[1], item[2]]));
+  if (!attrs.src) return false;
+  if (!silent) {
+    const token = state.push('video_inline', '', 0);
+    token.meta = attrs;
+  }
+  state.pos += match[0].length;
+  return true;
+});
+md.renderer.rules.video_inline = (tokens, index, _options, env) => {
+  const meta = (tokens[index].meta ?? {}) as Record<string, string>;
+  const rel = parseVideoAssetReference(meta.src ?? '');
+  const label = meta.title?.trim() || rel || 'Video clip';
+  const context = env as { assetBase?: string; assetMap?: Record<string, string> } | undefined;
+  if (!rel) {
+    return `<span class="asset-fallback" role="note">Video unavailable: ${escapeHtml(label)}</span>`;
+  }
+  const loopAttr = meta.loop === 'true' ? ' loop' : '';
+  const mutedAttr = meta.muted === 'true' || meta.autoplay === 'true' ? ' muted' : '';
+  const autoplayAttr = meta.autoplay === 'true' ? ' autoplay' : '';
+  const titleHtml = meta.title?.trim() ? `<span class="slide-video-title">${escapeHtml(label)}</span>` : '';
+
+  let posterVideoAttr = '';
+  let printFallbackHtml = `<span class="slide-video-print-card">▶ Video: ${escapeHtml(label)}</span>`;
+  if (meta.poster) {
+    if (meta.poster === sampleImageReference) {
+      if (context?.assetMap?.[sampleImageReference]) {
+        posterVideoAttr = ` data-poster-key="${escapeHtml(sampleImageReference)}"`;
+        printFallbackHtml = `<img class="slide-video-poster-print" data-poster-key="${escapeHtml(sampleImageReference)}" alt="${escapeHtml(label)}" />`;
+      } else {
+        posterVideoAttr = ` poster="${sampleImageUrl}"`;
+        printFallbackHtml = `<img class="slide-video-poster-print" src="${sampleImageUrl}" alt="${escapeHtml(label)}" />`;
+      }
+    } else {
+      const posterRel = parseAssetReference(meta.poster);
+      if (posterRel) {
+        if (context?.assetMap?.[posterRel]) {
+          posterVideoAttr = ` data-poster-key="${escapeHtml(posterRel)}"`;
+          printFallbackHtml = `<img class="slide-video-poster-print" data-poster-key="${escapeHtml(posterRel)}" alt="${escapeHtml(label)}" />`;
+        } else if (context?.assetBase && safeAssetBase.test(context.assetBase)) {
+          const encodedPoster = posterRel.split('/').map(encodeURIComponent).join('/');
+          const posterHref = `${context.assetBase}/${encodedPoster}`;
+          posterVideoAttr = ` poster="${posterHref}"`;
+          printFallbackHtml = `<img class="slide-video-poster-print" src="${posterHref}" alt="${escapeHtml(label)}" />`;
+        }
+      }
+    }
+  }
+
+  if (context?.assetMap?.[rel]) {
+    return `<span class="slide-video">${titleHtml}<video class="slide-video-el" controls preload="metadata" playsinline${loopAttr}${mutedAttr}${autoplayAttr}${posterVideoAttr} data-video-key="${escapeHtml(rel)}" aria-label="${escapeHtml(label)}"></video>${printFallbackHtml}</span>`;
+  }
+  if (context?.assetBase && safeAssetBase.test(context.assetBase)) {
+    const encoded = rel.split('/').map(encodeURIComponent).join('/');
+    return `<span class="slide-video">${titleHtml}<video class="slide-video-el" controls preload="metadata" playsinline${loopAttr}${mutedAttr}${autoplayAttr}${posterVideoAttr} src="${context.assetBase}/${encoded}" aria-label="${escapeHtml(label)}"></video>${printFallbackHtml}</span>`;
+  }
+  return `<span class="asset-fallback" role="note">Video unavailable: ${escapeHtml(label)}</span>`;
+};
 md.renderer.rules.link_open = (tokens, index, options, _env, self) => {
   const rawHref = String(tokens[index].attrGet('href') ?? '');
   const parsed = parseSlideLink(rawHref);
@@ -643,8 +706,8 @@ export function markdown(source: string, assetBase?: string, assetMap?: Record<s
   const element = document.createElement('div');
   element.className = 'slide-markdown';
   element.innerHTML = DOMPurify.sanitize(md.render(source, { assetBase, assetMap }), {
-    ADD_TAGS: ['audio'],
-    ADD_ATTR: ['target', 'data-slide-jump', 'data-align', 'data-zoom-kind', 'data-zoom-target', 'data-zoom-title', 'data-morph-id', 'controls', 'preload', 'loop', 'data-audio-key'],
+    ADD_TAGS: ['audio', 'video'],
+    ADD_ATTR: ['target', 'data-slide-jump', 'data-align', 'data-zoom-kind', 'data-zoom-target', 'data-zoom-title', 'data-morph-id', 'controls', 'preload', 'loop', 'playsinline', 'muted', 'autoplay', 'poster', 'data-audio-key', 'data-video-key', 'data-poster-key'],
     FORBID_TAGS: ['iframe', 'object', 'form', 'script', 'style'],
   });
   enhanceMarkdownTables(element);
@@ -660,6 +723,26 @@ export function markdown(source: string, assetBase?: string, assetMap?: Record<s
       aud.removeAttribute('data-audio-key');
       const dataUrl = assetMap[key];
       if (dataUrl && safeDataAudio.test(dataUrl)) aud.src = dataUrl;
+    }
+    for (const vid of element.querySelectorAll<HTMLVideoElement>('video.slide-video-el')) {
+      const vKey = vid.getAttribute('data-video-key') || '';
+      if (vKey) {
+        vid.removeAttribute('data-video-key');
+        const vUrl = assetMap[vKey];
+        if (vUrl && safeDataVideo.test(vUrl)) vid.src = vUrl;
+      }
+      const pKey = vid.getAttribute('data-poster-key') || '';
+      if (pKey) {
+        vid.removeAttribute('data-poster-key');
+        const pUrl = assetMap[pKey];
+        if (pUrl && safeDataImage.test(pUrl)) vid.poster = pUrl;
+      }
+    }
+    for (const pImg of element.querySelectorAll<HTMLImageElement>('img.slide-video-poster-print[data-poster-key]')) {
+      const pKey = pImg.getAttribute('data-poster-key') || '';
+      pImg.removeAttribute('data-poster-key');
+      const pUrl = assetMap[pKey];
+      if (pUrl && safeDataImage.test(pUrl)) pImg.src = pUrl;
     }
   }
   for (const img of element.querySelectorAll<HTMLImageElement>('img.slide-image[data-asset-alt]')) {

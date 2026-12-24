@@ -263,12 +263,12 @@ export function privateRouter(port: number, options?: RouterOptions) {
           catch { throw new LibraryError(400, 'Invalid asset path'); }
           const asset = await readDeckAsset(deckAssetMatch[2], relPath);
           if (!asset) throw new LibraryError(404, 'Asset not found');
-          return assetResponse(asset, request.method);
+          return assetResponse(asset, request.method, request.headers.get('range'));
         }
         const talkAssetMatch = /^\/api\/public\/([a-f0-9-]+)\/assets\/([A-Za-z0-9_-]+)\/(.+)$/.exec(path);
         if (talkAssetMatch && (request.method === 'GET' || request.method === 'HEAD')) {
           rejectCrossSite(request);
-          return talkAssetResponse(getTalk(talkAssetMatch[1]), talkAssetMatch[2], talkAssetMatch[3], request.method);
+          return talkAssetResponse(getTalk(talkAssetMatch[1]), talkAssetMatch[2], talkAssetMatch[3], request.method, request.headers.get('range'));
         }
         const audienceStreamMatch = /^\/api\/public\/([a-f0-9-]+)\/stream$/.exec(path);
         if (audienceStreamMatch && request.method === 'GET') {

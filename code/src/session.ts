@@ -130,14 +130,20 @@ export async function createTalk(deckId: string, revision: string): Promise<Talk
   return talk;
 }
 
-export function talkAssetResponse(talk: Talk, token: string, encodedRelPath: string, method: 'GET' | 'HEAD'): Response {
+export function talkAssetResponse(
+  talk: Talk,
+  token: string,
+  encodedRelPath: string,
+  method: 'GET' | 'HEAD',
+  rangeHeader?: string | null,
+): Response {
   if (token !== talk.assetToken) throw new LibraryError(403, 'Asset key required');
   let relPath: string;
   try { relPath = encodedRelPath.split('/').map(segment => decodeURIComponent(segment)).join('/'); }
   catch { throw new LibraryError(400, 'Invalid asset path'); }
   const asset = talk.assets.get(relPath);
   if (!asset) throw new LibraryError(404, 'Asset not found');
-  return assetResponse(asset, method);
+  return assetResponse(asset, method, rangeHeader);
 }
 
 export function getTalk(id: string): Talk {
@@ -457,7 +463,7 @@ export function startShare(talk: Talk, address: string, start: number, end: numb
           }
           const talkAssetMatch = /^\/assets\/([A-Za-z0-9_-]+)\/(.+)$/.exec(url.pathname);
           if (talkAssetMatch) {
-            try { return talkAssetResponse(talk, talkAssetMatch[1], talkAssetMatch[2], request.method); }
+            try { return talkAssetResponse(talk, talkAssetMatch[1], talkAssetMatch[2], request.method, request.headers.get('range')); }
             catch (error) {
               if (error instanceof LibraryError) return new Response(error.message, { status: error.status });
               throw error;

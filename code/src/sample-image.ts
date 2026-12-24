@@ -36,14 +36,67 @@ export async function sampleImageResponse(method: 'GET' | 'HEAD'): Promise<Respo
   return assetResponse({ bytes: new Uint8Array(image), mime: 'image/svg+xml' }, method);
 }
 
-export function assetResponse(asset: { bytes: Uint8Array<ArrayBuffer>; mime: string }, method: 'GET' | 'HEAD'): Response {
-  return new Response(method === 'HEAD' ? null : asset.bytes, { headers: {
+export function parseByteRange(
+  rangeHeader: string | null | undefined,
+  totalLength: number,
+): { readonly start: number; readonly end: number } | 'unsatisfiable' | null {
+  if (!rangeHeader || !rangeHeader.startsWith('bytes=')) return null;
+  const spec = rangeHeader.slice('bytes='.length).trim();
+  if (!spec || spec.includes(',')) return null;
+  const match = /^(\d*)-(\d*)$/.exec(spec);
+  if (!match || (match[1] === '' && match[2] === '')) return 'unsatisfiable';
+  if (totalLength <= 0) return 'unsatisfiable';
+
+  if (match[1] === '') {
+    const suffixLength = Number(match[2]);
+    if (!Number.isInteger(suffixLength) || suffixLength <= 0) return 'unsatisfiable';
+    const start = Math.max(0, totalLength - suffixLength);
+    return { start, end: totalLength - 1 };
+  }
+
+  const start = Number(match[1]);
+  const end = match[2] === '' ? totalLength - 1 : Math.min(totalLength - 1, Number(match[2]));
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= totalLength || end < start) {
+    return 'unsatisfiable';
+  }
+  return { start, end };
+}
+
+export function assetResponse(
+  asset: { bytes: Uint8Array<ArrayBuffer>; mime: string },
+  method: 'GET' | 'HEAD',
+  rangeHeader?: string | null,
+): Response {
+  const total = asset.bytes.byteLength;
+  const baseHeaders: Record<string, string> = {
     'Content-Type': asset.mime,
+    'Accept-Ranges': 'bytes',
     'Content-Security-Policy': "default-src 'none'; sandbox",
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store',
-    'Referrer-Policy': 'no-referrer'
-  } });
+    'Referrer-Policy': 'no-referrer',
+  };
+  const parsedRange = parseByteRange(rangeHeader, total);
+  if (parsedRange === 'unsatisfiable') {
+    return new Response(null, {
+      status: 416,
+      headers: { ...baseHeaders, 'Content-Range': `bytes */${total}`, 'Content-Length': '0' },
+    });
+  }
+  if (parsedRange) {
+    const slice = asset.bytes.subarray(parsedRange.start, parsedRange.end + 1);
+    return new Response(method === 'HEAD' ? null : slice, {
+      status: 206,
+      headers: {
+        ...baseHeaders,
+        'Content-Range': `bytes ${parsedRange.start}-${parsedRange.end}/${total}`,
+        'Content-Length': String(slice.byteLength),
+      },
+    });
+  }
+  return new Response(method === 'HEAD' ? null : asset.bytes, {
+    headers: { ...baseHeaders, 'Content-Length': String(total) },
+  });
 }
 
 export async function readDeckAsset(deckId: string, relPath: string, root = libraryRoot): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string } | null> {
@@ -63,9 +116,24 @@ export async function readDeckAsset(deckId: string, relPath: string, root = libr
       throw error;
     }
     if (await hasSymlink(candidate)) throw new LibraryError(403, 'Deck asset must not be a symlink');
-    const maxBytes = parsed.kind === 'data' ? 1_000_000 : parsed.kind === 'audio' ? 25_000_000 : 10_000_000;
+    const maxBytes = parsed.kind === 'data'
+      ? 1_000_000
+      : parsed.kind === 'audio'
+        ? 25_000_000
+        : parsed.kind === 'video'
+          ? 50_000_000
+          : 10_000_000;
     if (!info.isFile() || info.size > maxBytes) {
-      throw new LibraryError(400, parsed.kind === 'data' ? 'Data asset must be a file under 1 MB' : parsed.kind === 'audio' ? 'Audio asset must be a file under 25 MB' : 'Deck asset must be a file under 10 MB');
+      throw new LibraryError(
+        400,
+        parsed.kind === 'data'
+          ? 'Data asset must be a file under 1 MB'
+          : parsed.kind === 'audio'
+            ? 'Audio asset must be a file under 25 MB'
+            : parsed.kind === 'video'
+              ? 'Video asset must be a file under 50 MB'
+              : 'Deck asset must be a file under 10 MB',
+      );
     }
     return { bytes: new Uint8Array(await readFile(candidate)), mime };
   }
