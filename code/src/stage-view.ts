@@ -1,4 +1,5 @@
 import { magnifierTransformCss, type MagnifierViewport } from './magnifier';
+import { assignStageMorphNames } from './morph';
 import { overlayMode, renderInk, renderStage, type PointerPosition, type Snapshot } from './render';
 import { resolveTransition, type TransitionPreset } from './slide-options';
 
@@ -60,6 +61,13 @@ export function drawViewport(
   }
 }
 
+type ViewTransitionDoc = Document & {
+  startViewTransition?: (callback: () => Promise<void> | void) => {
+    readonly updateCallbackDone: Promise<void>;
+    readonly finished: Promise<void>;
+  };
+};
+
 export async function drawStage(
   snapshot: Snapshot, stage: HTMLElement, ink: SVGSVGElement, mask: HTMLElement, frame: HTMLElement, laser?: HTMLElement | null,
 ): Promise<void> {
@@ -74,16 +82,37 @@ export async function drawStage(
   };
   const transition = computeStageTransition(previous, { ...currentMemory, preset, reducedMotion });
   previousStageState.set(stage, currentMemory);
-  await renderStage(stage, snapshot.stage, slide, snapshot.step);
-  frame.dataset.transition = preset;
-  if (transition.active) {
-    stage.dataset.transitionRun = `${transition.preset}-${transition.direction}`;
-    stage.style.animation = 'none';
-    void stage.offsetWidth;
-    stage.style.removeProperty('animation');
-  } else {
+  const vtDoc = typeof document !== 'undefined' ? (document as ViewTransitionDoc) : undefined;
+  if (transition.active && transition.preset === 'morph' && typeof vtDoc?.startViewTransition === 'function' && stage.isConnected) {
+    const clearOld = assignStageMorphNames(stage);
+    let clearNew: (() => void) | undefined;
+    try {
+      const vt = vtDoc.startViewTransition(async () => {
+        clearOld();
+        await renderStage(stage, snapshot.stage, slide, snapshot.step);
+        clearNew = assignStageMorphNames(stage);
+      });
+      await vt.updateCallbackDone;
+      void vt.finished.catch(() => {}).finally(() => { clearNew?.(); });
+    } catch {
+      clearOld();
+      clearNew?.();
+      await renderStage(stage, snapshot.stage, slide, snapshot.step);
+    }
     delete stage.dataset.transitionRun;
+  } else {
+    await renderStage(stage, snapshot.stage, slide, snapshot.step);
+    if (transition.active) {
+      const cssPreset = transition.preset === 'morph' ? 'fade' : transition.preset;
+      stage.dataset.transitionRun = `${cssPreset}-${transition.direction}`;
+      stage.style.animation = 'none';
+      void stage.offsetWidth;
+      stage.style.removeProperty('animation');
+    } else {
+      delete stage.dataset.transitionRun;
+    }
   }
+  frame.dataset.transition = preset;
   const mode = overlayMode(snapshot.overlay?.mode);
   mask.hidden = mode === 'normal';
   mask.dataset.mode = mode;

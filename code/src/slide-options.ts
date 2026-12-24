@@ -6,7 +6,7 @@ export const layouts = [
 export const backgroundStyles = ['solid', 'gradient', 'band', 'dots', 'grid'] as const;
 export type BackgroundStyle = typeof backgroundStyles[number];
 
-export const transitionPresets = ['none', 'fade', 'slide', 'push', 'cut'] as const;
+export const transitionPresets = ['none', 'fade', 'slide', 'push', 'morph', 'cut'] as const;
 export type TransitionPreset = typeof transitionPresets[number];
 
 export const revealEffects = ['none', 'fade-up', 'scale', 'highlight'] as const;

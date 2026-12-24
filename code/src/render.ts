@@ -127,28 +127,36 @@ md.renderer.rules.image = (tokens, index, _options, env) => {
 const escapeHtml = md.utils.escapeHtml;
 
 // Code fence meta follows the MDX/rehype-pretty-code convention: ```ts title="app.ts" showLineNumbers {2,4-5}
-export function fenceMeta(info: string): { language: string; title?: string; lineNumbers: boolean; marked: Set<number> } {
+export function fenceMeta(info: string): { language: string; title?: string; morph?: string; lineNumbers: boolean; marked: Set<number> } {
   const language = /^[^\s{]*/.exec(info.trim())![0].toLowerCase();
   const marked = new Set<number>();
   for (const range of /\{([\d,\s-]+)\}/.exec(info)?.[1].split(',') ?? []) {
     const [from, to = from] = range.split('-').map(value => Number(value.trim()));
     for (let line = from; line >= 1 && line <= Math.min(to, from + 500); line++) marked.add(line);
   }
-  return { language, title: /\btitle="([^"]{1,120})"/.exec(info)?.[1], lineNumbers: /\bshowLineNumbers\b/.test(info), marked };
+  return {
+    language,
+    title: /\btitle="([^"]{1,120})"/.exec(info)?.[1],
+    morph: /\bmorph="([A-Za-z][\w-]{0,60})"/.exec(info)?.[1],
+    lineNumbers: /\bshowLineNumbers\b/.test(info),
+    marked,
+  };
 }
 
-function terminal(content: string, title?: string): string {
+function terminal(content: string, title?: string, morphAttr = ''): string {
   const lines = content.replace(/\n$/, '').split('\n').map(line => line.startsWith('$ ')
     ? `<span class="terminal-command"><span class="terminal-prompt" aria-hidden="true">$ </span>${escapeHtml(line.slice(2))}</span>`
     : `<span class="terminal-output">${escapeHtml(line)}</span>`);
-  return `<figure class="terminal"><figcaption><span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>${escapeHtml(title || 'Terminal')}</figcaption><pre><code>${lines.join('\n')}</code></pre></figure>`;
+  return `<figure class="terminal"${morphAttr}><figcaption><span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>${escapeHtml(title || 'Terminal')}</figcaption><pre><code>${lines.join('\n')}</code></pre></figure>`;
 }
 
 md.renderer.rules.fence = (tokens, index) => {
   const token = tokens[index];
-  const { language, title, lineNumbers, marked } = fenceMeta(token.info);
+  const { language, title, morph, lineNumbers, marked } = fenceMeta(token.info);
+  const morphKey = morph || (title ? `code-${title}` : '');
+  const morphAttr = morphKey ? ` data-morph-id="${escapeHtml(morphKey)}"` : '';
   if (language === 'mermaid' || language === 'chart') {
-    return `<div class="special-fence" data-kind="${language}" data-source="${encodeURIComponent(token.content)}"></div>`;
+    return `<div class="special-fence" data-kind="${language}" data-source="${encodeURIComponent(token.content)}"${morphAttr}></div>`;
   }
   if (language === 'table') {
     try {
@@ -157,18 +165,18 @@ md.renderer.rules.fence = (tokens, index) => {
       return `<p class="render-fallback" role="note">Table could not be rendered: ${escapeHtml(error instanceof Error ? error.message : 'invalid CSV')}</p>`;
     }
   }
-  if (language === 'terminal') return terminal(token.content, title);
+  if (language === 'terminal') return terminal(token.content, title, morphAttr);
   const code = hljs.getLanguage(language) && token.content.length < 30_000
     ? hljs.highlight(token.content, { language, ignoreIllegals: true }).value
     : escapeHtml(token.content);
-  if (!title && !language && !lineNumbers && !marked.size) return `<pre><code class="hljs">${code}</code></pre>`;
+  if (!title && !morph && !language && !lineNumbers && !marked.size) return `<pre><code class="hljs">${code}</code></pre>`;
   const count = token.content.replace(/\n$/, '').split('\n').length;
   const header = title || language
     ? `<figcaption class="code-header">${title ? `<span class="code-file">${escapeHtml(title)}</span>` : ''}${language ? `<span class="code-lang">${escapeHtml(language)}</span>` : ''}</figcaption>`
     : '';
   const gutter = lineNumbers ? `<span class="code-gutter" aria-hidden="true">${Array.from({ length: count }, (_, line) => line + 1).join('\n')}</span>` : '';
   const marks = [...marked].filter(line => line <= count).map(line => `<span class="code-mark" style="--line: ${line - 1}"></span>`).join('');
-  return `<figure class="code-block">${header}<pre>${gutter}<code class="hljs">${marks}${code}</code></pre></figure>`;
+  return `<figure class="code-block"${morphAttr}>${header}<pre>${gutter}<code class="hljs">${marks}${code}</code></pre></figure>`;
 };
 
 // Static MDX-style components: attributes are plain strings, never evaluated.
@@ -251,17 +259,18 @@ md.block.ruler.before('fence', 'component', (state, start, end, silent) => {
 }, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
 md.renderer.rules.component_open = (tokens, index) => {
   const { info: name, meta } = tokens[index] as { info: string; meta: Record<string, string> };
+  const morphAttr = meta.id && /^[A-Za-z][\w-]*$/.test(meta.id) ? ` data-morph-id="${escapeHtml(meta.id)}"` : '';
   if (name === 'Banner') {
     const tagHtml = meta.tag ? `<span class="banner-tag">${escapeHtml(meta.tag)}</span>` : '';
     const kickerHtml = meta.kicker ? `<span class="banner-kicker">${escapeHtml(meta.kicker)}</span>` : '';
     const eyebrowRow = tagHtml || kickerHtml ? `<div class="slide-banner-eyebrow">${tagHtml}${kickerHtml}</div>` : '';
     const titleHtml = meta.title ? `<h1 class="banner-title">${escapeHtml(meta.title)}</h1>` : '';
-    return `<header class="slide-banner"><div class="slide-banner-main">${eyebrowRow}${titleHtml}</div><div class="slide-banner-stats">`;
+    return `<header class="slide-banner"${morphAttr}><div class="slide-banner-main">${eyebrowRow}${titleHtml}</div><div class="slide-banner-stats">`;
   }
   if (name === 'Box') {
     const toneAttr = cardTones.has(meta.tone) && meta.tone !== 'dark' ? ` data-tone="${meta.tone}"` : '';
     const titleHtml = meta.title ? `<p class="note-box-title">${escapeHtml(meta.title)}</p>` : '';
-    return `<div class="note-box"${toneAttr}>${titleHtml}`;
+    return `<div class="note-box"${toneAttr}${morphAttr}>${titleHtml}`;
   }
   if (name === 'Cards') {
     const cols = ['2', '3', '4'].includes(meta.columns) ? ` data-columns="${meta.columns}"` : '';
@@ -301,7 +310,7 @@ md.renderer.rules.component_open = (tokens, index) => {
       : `${eyebrowHtml}${statHtml}${headerBlock}`;
     const subHtml = meta.subtitle ? `<div class="card-subtitle">${escapeHtml(meta.subtitle)}</div>` : '';
     const colsOpen = ['2', '3', '4'].includes(meta.columns) ? `<div class="card-cols" data-columns="${meta.columns}">` : '';
-    return `<section class="component-card"${toneAttr}${accentAttr}${variantAttr}>${sideLabelHtml}${orderedHead}${subHtml}${colsOpen}`;
+    return `<section class="component-card"${toneAttr}${accentAttr}${variantAttr}${morphAttr}>${sideLabelHtml}${orderedHead}${subHtml}${colsOpen}`;
   }
   if (name === 'Col') {
     const titleHtml = meta.title ? `<p class="card-col-title">${escapeHtml(meta.title)}</p>` : '';
@@ -365,7 +374,7 @@ md.renderer.rules.component_open = (tokens, index) => {
     return `<article class="flow-step"${idAttr}${toneAttr}>${headHtml}${badgeHtml}`;
   }
   const type = calloutTypes[meta.type] ? meta.type : 'note';
-  return `<aside class="callout" data-type="${type}"><p class="component-title">${escapeHtml(meta.title || calloutTypes[type])}</p>`;
+  return `<aside class="callout" data-type="${type}"${morphAttr}><p class="component-title">${escapeHtml(meta.title || calloutTypes[type])}</p>`;
 };
 md.renderer.rules.component_close = (tokens, index) => {
   const name = tokens[index].info;
@@ -599,7 +608,7 @@ export function markdown(source: string, assetBase?: string, assetMap?: Record<s
   const element = document.createElement('div');
   element.className = 'slide-markdown';
   element.innerHTML = DOMPurify.sanitize(md.render(source, { assetBase, assetMap }), {
-    ADD_ATTR: ['target', 'data-slide-jump', 'data-align', 'data-zoom-kind', 'data-zoom-target', 'data-zoom-title'],
+    ADD_ATTR: ['target', 'data-slide-jump', 'data-align', 'data-zoom-kind', 'data-zoom-target', 'data-zoom-title', 'data-morph-id'],
     FORBID_TAGS: ['iframe', 'object', 'form', 'script', 'style'],
   });
   enhanceMarkdownTables(element);
