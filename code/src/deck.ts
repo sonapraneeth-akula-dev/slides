@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { layouts, metadataPositions, metadataValues } from './slide-options';
+import { layouts, metadataPositions, metadataValues, themeNames } from './slide-options';
 import { validFontFamily } from './font-family';
 import { parseAssetReference, sampleImageReference } from './sample-image-reference';
 
@@ -17,7 +17,7 @@ export interface Compilation { deck: Deck | null; diagnostics: Diagnostic[] }
 
 const attr = /^([a-zA-Z][\w-]*)="([^"]*)"$/;
 const slideId = /^[A-Za-z][\w-]*$/;
-const themes = new Set(['signal', 'paper', 'midnight', 'forest']);
+const themes = new Set<string>(themeNames);
 const colors = new Set(['surface', 'text', 'accent', 'muted']);
 const fonts = new Set(['headingFont', 'bodyFont', 'codeFont']);
 const sizes = new Set(['headingSize', 'bodySize', 'codeSize']);

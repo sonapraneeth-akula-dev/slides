@@ -292,6 +292,11 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
   border-left: .34em solid var(--card-tone);
   background: #ffffff;
 }
+.stage[data-color-scheme="dark"] .component-card[data-tone] {
+  border-color: color-mix(in srgb, var(--slide-muted) 34%, var(--slide-surface));
+  border-left-color: var(--card-tone);
+  background: color-mix(in srgb, var(--slide-text) 6%, var(--slide-surface));
+}
 .stage[data-slide-theme="midnight"] .component-card[data-tone] {
   border-color: #2b3b52;
   border-left-color: var(--card-tone);
@@ -303,12 +308,12 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .stage .component-card[data-tone="amber"] { --card-tone: #d97706; }
 .stage .component-card[data-tone="red"] { --card-tone: #dc2626; }
 .stage .component-card[data-tone="purple"] { --card-tone: #7c3aed; }
-.stage[data-slide-theme="midnight"] .component-card[data-tone="blue"] { --card-tone: #38bdf8; }
-.stage[data-slide-theme="midnight"] .component-card[data-tone="teal"] { --card-tone: #2dd4bf; }
-.stage[data-slide-theme="midnight"] .component-card[data-tone="green"] { --card-tone: #34d399; }
-.stage[data-slide-theme="midnight"] .component-card[data-tone="amber"] { --card-tone: #fbbf24; }
-.stage[data-slide-theme="midnight"] .component-card[data-tone="red"] { --card-tone: #f87171; }
-.stage[data-slide-theme="midnight"] .component-card[data-tone="purple"] { --card-tone: #a78bfa; }
+.stage:is([data-slide-theme="midnight"], [data-color-scheme="dark"]) .component-card[data-tone="blue"] { --card-tone: #38bdf8; }
+.stage:is([data-slide-theme="midnight"], [data-color-scheme="dark"]) .component-card[data-tone="teal"] { --card-tone: #2dd4bf; }
+.stage:is([data-slide-theme="midnight"], [data-color-scheme="dark"]) .component-card[data-tone="green"] { --card-tone: #34d399; }
+.stage:is([data-slide-theme="midnight"], [data-color-scheme="dark"]) .component-card[data-tone="amber"] { --card-tone: #fbbf24; }
+.stage:is([data-slide-theme="midnight"], [data-color-scheme="dark"]) .component-card[data-tone="red"] { --card-tone: #f87171; }
+.stage:is([data-slide-theme="midnight"], [data-color-scheme="dark"]) .component-card[data-tone="purple"] { --card-tone: #a78bfa; }
 .stage .component-card[data-tone="dark"] {
   --card-tone: #2dd4bf;
   color: #f1f5f9;

@@ -7,7 +7,7 @@ import 'highlight.js/styles/github.css';
 import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { parseChart, safeMermaid, type ChartData } from './fence-validation';
 import { parseSlideLink } from './slide-link';
-import { metadataPositions } from './slide-options';
+import { isDarkTheme, metadataPositions, themePresets as builtInThemePresets } from './slide-options';
 import { defaultMonoFontStack, defaultSansFontStack, validFontFamily } from './font-family';
 
 export { parseChart, safeMermaid, type ChartData };
@@ -971,18 +971,17 @@ async function renderFences(root: HTMLElement): Promise<void> {
   }
 }
 
-export const themePresets: Record<string, Record<string, string>> = {
-  signal: { surface: '#ffffff', text: '#1b1f24', accent: '#2563eb', muted: '#5b6470' },
-  paper: { surface: '#fbf7ef', text: '#2b2620', accent: '#b4532a', muted: '#7a6f60' },
-  midnight: { surface: '#0f172a', text: '#e2e8f0', accent: '#38bdf8', muted: '#94a3b8' },
-  forest: { surface: '#f1f6f0', text: '#1d2b1f', accent: '#2f7d4a', muted: '#5d6f60' },
-};
+export const themePresets: Record<string, Record<string, string>> = Object.fromEntries(
+  Object.entries(builtInThemePresets).map(([name, palette]) => [name, { ...palette }]),
+);
 
 function setAppearance(host: HTMLElement, stage: Stage, slide?: Slide): void {
   const slidePreset = slide?.theme ? themePresets[slide.theme] : undefined;
+  const effectiveTheme = slidePreset && slide?.theme ? slide.theme : (themePresets[stage.theme] ? stage.theme : 'signal');
   const preset = slidePreset || themePresets[stage.theme] || themePresets.signal;
   if (slidePreset && slide?.theme) host.dataset.slideTheme = slide.theme;
   else delete host.dataset.slideTheme;
+  host.dataset.colorScheme = isDarkTheme(effectiveTheme) ? 'dark' : 'light';
   host.style.backgroundColor = 'var(--slide-surface)';
   host.style.color = 'var(--slide-text)';
   for (const key of ['surface', 'text', 'accent', 'muted'] as const) {

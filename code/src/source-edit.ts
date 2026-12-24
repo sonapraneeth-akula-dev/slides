@@ -1,11 +1,10 @@
 import YAML from 'yaml';
-import { layouts, metadataPositions, metadataValues, type MetadataKey } from './slide-options';
+import { layouts, metadataPositions, metadataValues, themeNames, type MetadataKey } from './slide-options';
 
 export type MasterValue = string | number | boolean;
 
-const themes = ['signal', 'paper', 'midnight', 'forest'] as const;
-export const themeNames = themes;
-export { layouts };
+const themes = themeNames;
+export { themeNames, layouts };
 
 function frontMatter(source: string): { start: number; end: number; value: string } {
   const normalized = source.replace(/\r\n/g, '\n');

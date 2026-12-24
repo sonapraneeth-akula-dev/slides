@@ -3,6 +3,42 @@ export const layouts = [
   'title-image-left', 'title-image-right', 'image-full'
 ] as const;
 
+export const themeNames = [
+  'signal', 'paper', 'midnight', 'forest',
+  'slate', 'sand', 'ocean', 'ember', 'mono', 'nord', 'solar', 'rose', 'cobalt', 'emerald'
+] as const;
+export type ThemeName = typeof themeNames[number];
+
+export interface ThemePalette {
+  readonly surface: string;
+  readonly text: string;
+  readonly accent: string;
+  readonly muted: string;
+}
+
+export const themePresets: Record<ThemeName, ThemePalette> = {
+  signal: { surface: '#ffffff', text: '#1b1f24', accent: '#2563eb', muted: '#5b6470' },
+  paper: { surface: '#fbf7ef', text: '#2b2620', accent: '#b4532a', muted: '#7a6f60' },
+  midnight: { surface: '#0f172a', text: '#e2e8f0', accent: '#38bdf8', muted: '#94a3b8' },
+  forest: { surface: '#f1f6f0', text: '#1d2b1f', accent: '#2f7d4a', muted: '#5d6f60' },
+  slate: { surface: '#18181b', text: '#f4f4f5', accent: '#60a5fa', muted: '#a1a1aa' },
+  sand: { surface: '#f7f3eb', text: '#231f1a', accent: '#9a3412', muted: '#5c5346' },
+  ocean: { surface: '#f0f7fa', text: '#0f2937', accent: '#0369a1', muted: '#476273' },
+  ember: { surface: '#1c1512', text: '#f5ebe6', accent: '#fb923c', muted: '#bcaaa0' },
+  mono: { surface: '#111111', text: '#f5f5f5', accent: '#e5e5e5', muted: '#a3a3a3' },
+  nord: { surface: '#1e2430', text: '#eceff4', accent: '#88c0d0', muted: '#a5b1c2' },
+  solar: { surface: '#fdf6e3', text: '#1f2d32', accent: '#a84300', muted: '#52676f' },
+  rose: { surface: '#fcf5f7', text: '#2a1620', accent: '#be123c', muted: '#6b4c59' },
+  cobalt: { surface: '#0b192c', text: '#e6f0ff', accent: '#4da3ff', muted: '#9cb3cf' },
+  emerald: { surface: '#0c1f1a', text: '#e6f5f0', accent: '#34d399', muted: '#94b8ab' },
+};
+
+const darkThemeSet = new Set<string>(['midnight', 'slate', 'ember', 'mono', 'nord', 'cobalt', 'emerald']);
+
+export function isDarkTheme(theme: string): boolean {
+  return darkThemeSet.has(theme);
+}
+
 export const metadataPositions = [
   'TopLeft', 'TopCenter', 'TopRight', 'BottomLeft', 'BottomCenter', 'BottomRight'
 ] as const;
