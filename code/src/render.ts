@@ -6,7 +6,7 @@ import hljs from 'highlight.js/lib/common';
 import DOMPurify from 'dompurify';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github.css';
-import { parseAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
+import { parseAssetReference, parseAudioAssetReference, sampleImageReference, sampleImageUrl } from './sample-image-reference';
 import { chartPointCount, formatChartPointAnnouncement, metadataAriaLabel, resolveChartThemeColors } from './a11y';
 import { resolveLinkedChartData } from './chart-data-file';
 import { buildChartAccessibleRows, buildEChartsOption } from './chart-options';
@@ -104,6 +104,7 @@ const md = new MarkdownIt({ html: false, linkify: false, breaks: true });
 const safeAssetBase = /^\/(?:api\/(?:deck-assets|public)\/|assets\/)[A-Za-z0-9/_-]+$/;
 const safeDataImage = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 const safeDataFont = /^data:font\/(?:woff2|woff|ttf);base64,[A-Za-z0-9+/=]+$/;
+const safeDataAudio = /^data:audio\/(?:mpeg|wav|ogg|mp4);base64,[A-Za-z0-9+/=]+$/;
 md.renderer.rules.image = (tokens, index, _options, env) => {
   const token = tokens[index];
   const alt = token.content || 'Unlabelled image';
@@ -500,6 +501,38 @@ md.renderer.rules.slide_zoom_inline = (tokens, index) => {
   const titleAttr = meta.title ? ` data-zoom-title="${escapeHtml(meta.title)}"` : '';
   return `<span class="slide-zoom-placeholder" data-zoom-kind="${escapeHtml(meta.kind)}" data-zoom-target="${escapeHtml(meta.target)}"${titleAttr}${toneAttr}></span>`;
 };
+md.inline.ruler.before('escape', 'audio_inline', (state, silent) => {
+  if (state.src.charCodeAt(state.pos) !== 0x3c) return false;
+  const match = /^<Audio((?:\s+[a-z]+="[^"<>{}]*")+)\s*\/>/.exec(state.src.slice(state.pos));
+  if (!match) return false;
+  const attrs = Object.fromEntries([...match[1].matchAll(/([a-z]+)="([^"]*)"/g)].map(item => [item[1], item[2]]));
+  if (!attrs.src) return false;
+  if (!silent) {
+    const token = state.push('audio_inline', '', 0);
+    token.meta = attrs;
+  }
+  state.pos += match[0].length;
+  return true;
+});
+md.renderer.rules.audio_inline = (tokens, index, _options, env) => {
+  const meta = (tokens[index].meta ?? {}) as Record<string, string>;
+  const rel = parseAudioAssetReference(meta.src ?? '');
+  const label = meta.title?.trim() || rel || 'Audio clip';
+  const context = env as { assetBase?: string; assetMap?: Record<string, string> } | undefined;
+  if (!rel) {
+    return `<span class="asset-fallback" role="note">Audio unavailable: ${escapeHtml(label)}</span>`;
+  }
+  const loopAttr = meta.loop === 'true' ? ' loop' : '';
+  const captionHtml = `<span class="slide-audio-title">${escapeHtml(label)}</span>`;
+  if (context?.assetMap?.[rel]) {
+    return `<span class="slide-audio">${captionHtml}<audio class="slide-audio-el" controls preload="metadata"${loopAttr} data-audio-key="${escapeHtml(rel)}" aria-label="${escapeHtml(label)}"></audio></span>`;
+  }
+  if (context?.assetBase && safeAssetBase.test(context.assetBase)) {
+    const encoded = rel.split('/').map(encodeURIComponent).join('/');
+    return `<span class="slide-audio">${captionHtml}<audio class="slide-audio-el" controls preload="metadata"${loopAttr} src="${context.assetBase}/${encoded}" aria-label="${escapeHtml(label)}"></audio></span>`;
+  }
+  return `<span class="asset-fallback" role="note">Audio unavailable: ${escapeHtml(label)}</span>`;
+};
 md.renderer.rules.link_open = (tokens, index, options, _env, self) => {
   const rawHref = String(tokens[index].attrGet('href') ?? '');
   const parsed = parseSlideLink(rawHref);
@@ -610,7 +643,8 @@ export function markdown(source: string, assetBase?: string, assetMap?: Record<s
   const element = document.createElement('div');
   element.className = 'slide-markdown';
   element.innerHTML = DOMPurify.sanitize(md.render(source, { assetBase, assetMap }), {
-    ADD_ATTR: ['target', 'data-slide-jump', 'data-align', 'data-zoom-kind', 'data-zoom-target', 'data-zoom-title', 'data-morph-id'],
+    ADD_TAGS: ['audio'],
+    ADD_ATTR: ['target', 'data-slide-jump', 'data-align', 'data-zoom-kind', 'data-zoom-target', 'data-zoom-title', 'data-morph-id', 'controls', 'preload', 'loop', 'data-audio-key'],
     FORBID_TAGS: ['iframe', 'object', 'form', 'script', 'style'],
   });
   enhanceMarkdownTables(element);
@@ -620,6 +654,12 @@ export function markdown(source: string, assetBase?: string, assetMap?: Record<s
       img.removeAttribute('data-asset-key');
       const dataUrl = assetMap[key];
       if (dataUrl && safeDataImage.test(dataUrl)) img.src = dataUrl;
+    }
+    for (const aud of element.querySelectorAll<HTMLAudioElement>('audio.slide-audio-el[data-audio-key]')) {
+      const key = aud.getAttribute('data-audio-key') || '';
+      aud.removeAttribute('data-audio-key');
+      const dataUrl = assetMap[key];
+      if (dataUrl && safeDataAudio.test(dataUrl)) aud.src = dataUrl;
     }
   }
   for (const img of element.querySelectorAll<HTMLImageElement>('img.slide-image[data-asset-alt]')) {

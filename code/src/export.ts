@@ -307,7 +307,7 @@ function bootstrapRenderHtml(title: string, css: string, playerJs: string, data:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />${metaHtml}
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
   <link rel="icon" type="image/svg+xml" href="${inlineFaviconHref}" />
   <title>${escapeHtml(title)}</title>
   <style>${fullCss.replace(/<\/style/gi, '<\\/style')}</style>
@@ -331,7 +331,7 @@ function wrapStaticHtml(title: string, css: string, renderedInnerHtml: string, d
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />${metaHtml}
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
   <link rel="icon" type="image/svg+xml" href="${inlineFaviconHref}" />
   <title>${escapeHtml(title)}</title>
   <style>${fullCss.replace(/<\/style/gi, '<\\/style')}</style>

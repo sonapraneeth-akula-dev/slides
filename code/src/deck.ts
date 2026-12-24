@@ -4,7 +4,7 @@ import { validFontFamily } from './font-family';
 import { type SlideComment } from './comments';
 import { parseChartLinkedAsset } from './fence-validation';
 import { parseSlideDuration } from './kiosk';
-import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
+import { parseAssetReference, parseAudioAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 import { extractZoomDirectives, resolveZoomTargetSlide } from './slide-zoom';
 
 export { layouts, type DocumentMeta };
@@ -37,7 +37,7 @@ const metadataKeys = new Set(metadataPositions.map(position => `metadata${positi
 const allowedMetadata = new Set(metadataValues);
 const insets = new Set(['marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']);
 // Built-in static components (rendered in render.ts); any other tag remains rejected as executable JSX/HTML.
-const staticComponents = /<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow|Table)(?:\s+[a-z]+="[^"<{}]*")*\s*>|<(?:Arrow|Stat|Icon|SlideZoom|SectionZoom)(?:\s+[a-z]+="[^"<{}]*")+?\s*\/>|<Mark(?:\s+note="[^"<{}]*")?\s*>|<\/Mark>|<Status(?:\s+tone="[^"<{}]*")?\s*>|<\/Status>|<Badge(?:\s+tone="[^"<{}]*")?\s*>|<\/Badge>/g;
+const staticComponents = /<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Steps|StepItem|Step|Panels|Panel|Split|Stack|SectionLabel|BadgeList|BadgeRow|Table)(?:\s+[a-z]+="[^"<{}]*")*\s*>|<(?:Arrow|Stat|Icon|SlideZoom|SectionZoom|Audio)(?:\s+[a-z]+="[^"<{}]*")+?\s*\/>|<Mark(?:\s+note="[^"<{}]*")?\s*>|<\/Mark>|<Status(?:\s+tone="[^"<{}]*")?\s*>|<\/Status>|<Badge(?:\s+tone="[^"<{}]*")?\s*>|<\/Badge>/g;
 
 function attributes(raw: string): Record<string, string> | null {
   const result: Record<string, string> = {};
@@ -535,6 +535,10 @@ export function referencedAssets(deck: Deck): string[] {
       for (const match of withoutInlineCode.matchAll(imagePattern)) {
         if (match[1] === sampleImageReference) continue;
         const rel = parseAssetReference(match[1]);
+        if (rel) found.add(rel);
+      }
+      for (const audioMatch of withoutInlineCode.matchAll(/<Audio\b[^>]*\bsrc="([^"]+)"/g)) {
+        const rel = parseAudioAssetReference(audioMatch[1]);
         if (rel) found.add(rel);
       }
     }

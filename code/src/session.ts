@@ -115,7 +115,7 @@ export async function createTalk(deckId: string, revision: string): Promise<Talk
     const asset = await readDeckAsset(deckId, rel);
     if (!asset) continue;
     totalAssetBytes += asset.bytes.byteLength;
-    if (totalAssetBytes > 30_000_000) throw new LibraryError(400, 'Deck image assets exceed 30 MB total');
+    if (totalAssetBytes > 80_000_000) throw new LibraryError(400, 'Deck media and image assets exceed 80 MB total');
     assets.set(rel, asset);
   }
   const first = deck.slides[0];
@@ -477,7 +477,7 @@ export function startShare(talk: Talk, address: string, start: number, end: numb
           return new Response(request.method === 'HEAD' ? null : distAsset.body, { headers: {
             'Content-Type': distAsset.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
             'Referrer-Policy': 'no-referrer',
-            'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
           } });
         }
       });

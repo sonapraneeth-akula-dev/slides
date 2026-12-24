@@ -63,9 +63,9 @@ export async function readDeckAsset(deckId: string, relPath: string, root = libr
       throw error;
     }
     if (await hasSymlink(candidate)) throw new LibraryError(403, 'Deck asset must not be a symlink');
-    const maxBytes = parsed.kind === 'data' ? 1_000_000 : 10_000_000;
+    const maxBytes = parsed.kind === 'data' ? 1_000_000 : parsed.kind === 'audio' ? 25_000_000 : 10_000_000;
     if (!info.isFile() || info.size > maxBytes) {
-      throw new LibraryError(400, parsed.kind === 'data' ? 'Data asset must be a file under 1 MB' : 'Deck asset must be a file under 10 MB');
+      throw new LibraryError(400, parsed.kind === 'data' ? 'Data asset must be a file under 1 MB' : parsed.kind === 'audio' ? 'Audio asset must be a file under 25 MB' : 'Deck asset must be a file under 10 MB');
     }
     return { bytes: new Uint8Array(await readFile(candidate)), mime };
   }

@@ -4,7 +4,7 @@ import { compileDeck, type Compilation } from './deck';
 import { parseChartOrLinkedSpec, safeMermaid } from './fence-validation';
 import { isValidIconName } from './icons';
 import { hasSymlink, libraryRoot } from './library';
-import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
+import { parseAssetReference, parseAudioAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
 import { parseSlideLink } from './slide-link';
 import { extractZoomDirectives, resolveZoomTargetSlide } from './slide-zoom';
 import { parseTableFence } from './table-fence';
@@ -332,11 +332,44 @@ export async function lintDeck(
           });
         }
       }
+      for (const audioTagMatch of strippedCode.matchAll(/<Audio\b([^>]*)\/>/g)) {
+        const src = /\bsrc="([^"]*)"/.exec(audioTagMatch[1])?.[1] ?? '';
+        const col = (audioTagMatch.index ?? 0) + 1;
+        const rel = parseAudioAssetReference(src);
+        if (!rel) {
+          diagnostics.push({
+            line: item.line,
+            column: col,
+            severity: 'warning',
+            code: 'ASSET_DISALLOWED',
+            message: `Disallowed or unsupported audio path "${src}" (use relative assets/<name>.mp3, .wav, .ogg, or .m4a)`,
+            slideId: slide.id,
+            permissionBlocked: true,
+            sourceSpan: spanForLine(lines, item.line, col),
+          });
+        } else if (options?.checkAsset) {
+          const state = await options.checkAsset(rel);
+          if (state !== 'ok') {
+            diagnostics.push({
+              line: item.line,
+              column: col,
+              severity: 'warning',
+              code: state === 'symlink' ? 'ASSET_SYMLINK' : 'ASSET_MISSING',
+              message: state === 'symlink'
+                ? `Audio asset "assets/${rel}" is a symlink and will not be served`
+                : `Audio asset "assets/${rel}" was not found`,
+              slideId: slide.id,
+              ...(state === 'symlink' ? { permissionBlocked: true } : {}),
+              sourceSpan: spanForLine(lines, item.line, col),
+            });
+          }
+        }
+      }
       if (/^<Panels\b/.test(trimmed)) { panelsDepth++; continue; }
       if (trimmed === '</Panels>') { if (panelsDepth > 0) panelsDepth--; continue; }
       if (/^<(?:Banner|Box|Card|Split|Cards|Steps|BadgeList|Table)\b/.test(trimmed)) { structuredDepth++; continue; }
       if (/^<\/(?:Banner|Box|Card|Split|Cards|Steps|BadgeList|Table)>$/.test(trimmed)) { if (structuredDepth > 0) structuredDepth--; continue; }
-      const isComponentWrapper = /^<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Step|Panels|Panel|Split|Stack|Steps|StepItem|SectionLabel|BadgeList|BadgeRow|Table)\b.*>$/.test(trimmed) || /^<(?:Arrow|Stat|Icon|SlideZoom|SectionZoom)\b.*\/>$/.test(trimmed);
+      const isComponentWrapper = /^<\/?(?:Banner|Box|Cards|Card|Col|Callout|Flow|Lane|Step|Panels|Panel|Split|Stack|Steps|StepItem|SectionLabel|BadgeList|BadgeRow|Table)\b.*>$/.test(trimmed) || /^<(?:Arrow|Stat|Icon|SlideZoom|SectionZoom|Audio)\b.*\/>$/.test(trimmed);
       if (trimmed && flowDepth === 0 && panelsDepth === 0 && structuredDepth === 0 && !isComponentWrapper) {
         proseLines++;
         proseChars += trimmed.length;
@@ -454,7 +487,7 @@ export async function checkAssetAtDirectory(deckDir: string, relPath: string, ro
       throw error;
     }
     if (await hasSymlink(candidate)) return 'symlink';
-    const maxBytes = /\.(?:csv|json)$/i.test(relPath) ? 1_000_000 : 10_000_000;
+    const maxBytes = /\.(?:csv|json)$/i.test(relPath) ? 1_000_000 : /\.(?:mp3|wav|ogg|m4a)$/i.test(relPath) ? 25_000_000 : 10_000_000;
     if (info.isFile() && info.size <= maxBytes) return 'ok';
   }
   return 'missing';
