@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it';
+import type { SlideComment } from './comments';
 import type { MagnifierViewport } from './magnifier';
 import katex from 'katex';
 import hljs from 'highlight.js/lib/common';
@@ -48,6 +49,7 @@ export interface Slide {
   revealEffects?: Record<number, string>;
   slots: Record<string, string>;
   notes?: string;
+  comments?: SlideComment[];
 }
 
 export interface Stage {

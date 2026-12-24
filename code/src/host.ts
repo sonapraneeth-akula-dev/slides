@@ -37,7 +37,7 @@ async function compileWithLint(text: string, id?: string) {
     checkAsset: deckDir ? rel => checkAssetAtDirectory(deckDir, rel) : undefined,
   });
   return {
-    deck: compilation.deck ? renderDeck(compilation.deck, id ? editorAssetBase(id) : undefined) : null,
+    deck: compilation.deck ? renderDeck(compilation.deck, id ? editorAssetBase(id) : undefined, true) : null,
     diagnostics,
   };
 }

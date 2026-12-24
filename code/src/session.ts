@@ -4,6 +4,7 @@ import { publicAssetPath } from './asset-path';
 import { createAudienceAssetLookup, readPublicDistAsset } from './runtime-assets';
 import { assetResponse, readDeckAsset, sampleImageResponse } from './sample-image';
 import { sampleImageUrl } from './sample-image-reference';
+import type { LiveParkingNote } from './comments';
 import { audienceProjection, playableDeck, referencedAssets, type Deck } from './deck';
 import { findEraseStrokeIndex } from './history';
 import { deleteDeckAnnotations, hasDeckAnnotations, LibraryError, loadDeckAnnotations, openDeck, saveDeckAnnotations } from './library';
@@ -20,6 +21,7 @@ export interface Talk {
   assets: Map<string, { bytes: Uint8Array<ArrayBuffer>; mime: string }>;
   slideId: string; step: number; sequence: number; started: number; returnSlideId: string | null;
   marks: Mark[]; undoneMarks: Mark[]; hasSavedMarks: boolean; blackout: boolean; canvas: boolean;
+  parkingLot: LiveParkingNote[];
   laser: { x: number; y: number } | null;
   viewport: MagnifierViewport | null;
   localClients: Set<{ client: SseClient; assetBase: string }>;
@@ -121,7 +123,7 @@ export async function createTalk(deckId: string, revision: string): Promise<Talk
   const talk: Talk = {
     id: randomUUID(), localKey: randomBytes(32).toString('base64url'), assetToken: randomBytes(24).toString('base64url'),
     deckId, revision, deck, assets, notes: Object.fromEntries(deck.slides.map(slide => [slide.id, slide.notes])),
-    slideId: first.id, step: 0, sequence: 0, started: Date.now(), returnSlideId: null, marks: [], undoneMarks: [], hasSavedMarks: savedExists, blackout: false, canvas: false, laser: null, viewport: null,
+    slideId: first.id, step: 0, sequence: 0, started: Date.now(), returnSlideId: null, marks: [], undoneMarks: [], hasSavedMarks: savedExists, blackout: false, canvas: false, parkingLot: [], laser: null, viewport: null,
     localClients: new Set(), presenterClients: new Set(),
   };
   talks.set(talk.id, talk);
@@ -177,7 +179,7 @@ export function viewerName(value: string | null): string {
 export function privateState(talk: Talk) {
   return {
     id: talk.id, localKey: talk.localKey, deckId: talk.deckId, revision: talk.revision, deck: talk.deck,
-    notes: talk.notes, started: talk.started, returnSlideId: talk.returnSlideId, hasMarks: talk.marks.length > 0, hasSavedMarks: talk.hasSavedMarks, ...publicState(talk),
+    notes: talk.notes, parkingLot: talk.parkingLot, started: talk.started, returnSlideId: talk.returnSlideId, hasMarks: talk.marks.length > 0, hasSavedMarks: talk.hasSavedMarks, ...publicState(talk),
     share: talk.share ? { address: talk.share.address, port: talk.share.port, url: `http://${talk.share.address}:${talk.share.port}/audience/#${talk.share.key}`, reachability: 'unverified', viewers: activeViewers(talk.share.viewers) } : null
   };
 }
@@ -297,6 +299,24 @@ export function event(talk: Talk, data: Record<string, unknown>) {
   } else if (data.action === 'clear') {
     talk.marks = talk.marks.filter(mark => mark.slideId !== talk.slideId);
     talk.undoneMarks = talk.undoneMarks.filter(mark => mark.slideId !== talk.slideId);
+  } else if (data.action === 'comment') {
+    if (typeof data.text !== 'string' || !data.text.trim() || data.text.trim().length > 280) {
+      throw new LibraryError(400, 'Comment text must be 1–280 characters');
+    }
+    if (talk.parkingLot.length >= 200) throw new LibraryError(422, 'Parking lot limit reached');
+    talk.parkingLot.push({
+      id: randomUUID(),
+      slideId: talk.slideId,
+      text: data.text.trim(),
+      createdAt: Date.now(),
+    });
+    talk.sequence++;
+    return privateState(talk);
+  } else if (data.action === 'delete-comment') {
+    if (typeof data.commentId !== 'string') throw new LibraryError(400, 'Invalid commentId');
+    talk.parkingLot = talk.parkingLot.filter(item => item.id !== data.commentId);
+    talk.sequence++;
+    return privateState(talk);
   } else throw new LibraryError(400, 'Unknown presentation action');
   if (['next', 'previous', 'jump', 'parent', 'left', 'right', 'up', 'down', 'mode'].includes(String(data.action))) {
     talk.laser = null;

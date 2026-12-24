@@ -1,6 +1,7 @@
 import YAML from 'yaml';
 import { aspectRatios, backgroundStyles, layouts, metadataPositions, metadataValues, parseTypographySpacing, revealEffects, textDirections, themeNames, transitionPresets, typographySpacingSpecs, type AspectRatio, type BackgroundStyle, type DocumentMeta, type RevealEffect, type TextDirection, type TransitionPreset, type TypographySpacingKey } from './slide-options';
 import { validFontFamily } from './font-family';
+import { type SlideComment } from './comments';
 import { parseChartLinkedAsset } from './fence-validation';
 import { parseSlideDuration } from './kiosk';
 import { parseAssetReference, parseFontAssetReference, sampleImageReference } from './sample-image-reference';
@@ -19,7 +20,7 @@ export interface Slide {
   dir?: TextDirection;
   lineHeight?: number; paragraphGap?: number; letterSpacing?: number;
   eyebrow?: string; subtitle?: string; accentBar?: string;
-  metadata: Record<string, string>; items: SlideItem[]; notes: string[]; reveals: number;
+  metadata: Record<string, string>; items: SlideItem[]; notes: string[]; comments: SlideComment[]; reveals: number;
   revealEffects?: Record<number, RevealEffect>;
 }
 export interface Deck { title: string; docMeta?: DocumentMeta; master: Record<string, unknown>; slides: Slide[] }
@@ -175,7 +176,8 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
 
   const slides: Slide[] = [];
   let current: Slide | undefined;
-  let container: 'notes' | 'reveal' | 'slot' | undefined;
+  let container: 'notes' | 'comment' | 'reveal' | 'slot' | undefined;
+  let activeCommentMeta: { author?: string; resolved?: boolean; lines: string[] } | undefined;
   let step = 0;
   let slot = '';
   let fence: string | undefined;
@@ -292,25 +294,41 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
         ...(attrs.subtitle?.trim() ? { subtitle: attrs.subtitle.trim() } : {}),
         ...(attrs.accentBar ? { accentBar: attrs.accentBar } : {}),
         metadata: Object.fromEntries(Object.entries(attrs).filter(([key]) => metadataKeys.has(key))),
-        items: [], notes: [], reveals: 0
+        items: [], notes: [], comments: [], reveals: 0
       };
       slides.push(current);
       container = undefined;
+      activeCommentMeta = undefined;
       step = 0;
       slot = '';
       continue;
     }
     if (!fence && trimmed === ':::') {
       if (!container) fail(line, 'Unexpected container close');
-      container = undefined; step = 0; slot = '';
+      if (container === 'comment' && current && activeCommentMeta) {
+        const joined = activeCommentMeta.lines.join('\n').trim();
+        if (joined) {
+          current.comments.push({
+            ...(activeCommentMeta.author ? { author: activeCommentMeta.author } : {}),
+            ...(activeCommentMeta.resolved ? { resolved: true } : {}),
+            text: joined,
+          });
+        }
+      }
+      container = undefined; activeCommentMeta = undefined; step = 0; slot = '';
       continue;
     }
     if (!fence && trimmed.startsWith(':::')) {
       if (container) fail(line, 'Nested containers are not supported');
-      const match = /^:::(notes|reveal|slot)(?:\{(.*)\})?$/.exec(trimmed);
+      const match = /^:::(notes|comment|reveal|slot)(?:\{(.*)\})?$/.exec(trimmed);
       const attrs = match && attributes(match[2] ?? '');
       if (!current || !match || !attrs ||
           (match[1] === 'notes' && Object.keys(attrs).length !== 0) ||
+          (match[1] === 'comment' && (
+            Object.keys(attrs).some(k => k !== 'author' && k !== 'resolved') ||
+            (attrs.author !== undefined && (!attrs.author.trim() || attrs.author.length > 60 || /[{}<>]/.test(attrs.author))) ||
+            (attrs.resolved !== undefined && attrs.resolved !== 'true' && attrs.resolved !== 'false')
+          )) ||
           (match[1] === 'reveal' && (
             !attrs.step || !/^[1-9]\d*$/.test(attrs.step) ||
             Object.keys(attrs).some(k => k !== 'step' && k !== 'effect') ||
@@ -321,6 +339,13 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
         continue;
       }
       container = match[1] as typeof container;
+      if (container === 'comment') {
+        activeCommentMeta = {
+          ...(attrs.author?.trim() ? { author: attrs.author.trim() } : {}),
+          ...(attrs.resolved === 'true' ? { resolved: true } : {}),
+          lines: [],
+        };
+      }
       step = container === 'reveal' ? Number(attrs.step) : 0;
       slot = container === 'slot' ? attrs.name : '';
       if (container === 'reveal') {
@@ -341,6 +366,7 @@ export function compileDeck(source: string, filenameTitle?: string): Compilation
       fail(line, 'Executable JSX/HTML is not supported');
     }
     if (container === 'notes') current.notes.push(text);
+    else if (container === 'comment') activeCommentMeta?.lines.push(text);
     else {
       if (!current.title && !container && /^#\s+/.test(trimmed)) current.title = trimmed.replace(/^#\s+/, '');
       current.items.push({ text, line, step, slot });

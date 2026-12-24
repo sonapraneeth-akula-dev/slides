@@ -238,7 +238,25 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .preview-list[data-layout="grid"] .preview-card[data-drop-side="before"] { box-shadow: inset 4px 0 0 #2563eb; }
 .preview-list[data-layout="grid"] .preview-card[data-drop-side="after"] { box-shadow: inset -4px 0 0 #2563eb; }
 .preview-list[data-layout="grid"] .slide-options,
+.preview-list[data-layout="grid"] .slide-comments-drawer,
 .preview-list[data-layout="grid"] .preview-heading select { display: none; }
+.slide-comments-drawer { max-width: 880px; margin: 0 auto 10px; border: 1px solid #dbe1e9; background: #fffdf7; font-size: 13px; }
+.slide-comments-drawer > summary { cursor: pointer; padding: 5px 10px; color: #7c2d12; font-weight: 600; }
+.slide-comments-body { display: grid; gap: 6px; padding: 8px 10px; border-top: 1px solid #f1e4c3; }
+.slide-comment-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; background: #fff; border: 1px solid #e5e7eb; }
+.slide-comment-item[data-resolved="true"] span { opacity: 0.55; text-decoration: line-through; }
+.slide-comment-item button, .slide-comment-form button { min-height: 24px; padding: 2px 8px; font-size: 12px; }
+.slide-comment-form { display: flex; gap: 6px; }
+.slide-comment-form input { flex: 1; min-width: 0; font-size: 12px; padding: 3px 7px; }
+.presenter-comments { margin-top: 10px; border: 1px solid #dbe1e9; background: #fafbfc; font-size: 13px; }
+.presenter-comments > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; }
+.presenter-comments-list { display: grid; gap: 5px; padding: 6px 10px; }
+.presenter-comments-list:empty { display: none; }
+.presenter-comment-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; background: #fff; border: 1px solid #e2e8f0; font-size: 12px; }
+.presenter-comment-row button { min-height: 22px; padding: 0 6px; font-size: 12px; }
+.presenter-comment-form { display: flex; gap: 6px; padding: 6px 10px 8px; }
+.presenter-comment-form input { flex: 1; min-width: 0; font-size: 12px; padding: 3px 7px; }
+.presenter-comment-form button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
 .preview-list[data-layout="grid"] .preview-stage { font-size: clamp(6px, 2cqw, 11px); pointer-events: none; }
 .diagnostics { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; padding: 5px 16px; background: #fff; border-top: 1px solid #dbe1e9; font-size: 13px; }
 .diagnostic.error { color: #a21d32; }

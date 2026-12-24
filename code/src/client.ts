@@ -1,4 +1,5 @@
 import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideDir, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideSpacing, setSlideTheme, setSlideTransition, setTheme, themeNames, type DocumentMetaField } from './source-edit';
+import { appendSlideComment, toggleSlideCommentResolved, type LiveParkingNote } from './comments';
 import { builtInTemplates, type DeckTemplateOption } from './templates';
 import { markdown, overlayMode, renderStage, themePresets, type Deck, type DocumentMeta, type Slide, type Snapshot, type Stage, type Stroke } from './render';
 import { drawStage, drawViewport } from './stage-view';
@@ -25,7 +26,7 @@ type LibraryEntry = {
 };
 type Diagnostic = { severity: string; message: string; code?: string; sourceSpan?: { start?: number; end?: number }; slideId?: string };
 type DeckResponse = { text: string; revision: string; deck: Deck | null; diagnostics: Diagnostic[] };
-type SessionResponse = { sessionId: string; localKey: string; returnSlideId?: string | null; hasMarks?: boolean; hasSavedMarks?: boolean; snapshot: Snapshot; notes: Record<string, string> };
+type SessionResponse = { sessionId: string; localKey: string; returnSlideId?: string | null; parkingLot?: LiveParkingNote[]; hasMarks?: boolean; hasSavedMarks?: boolean; snapshot: Snapshot; notes: Record<string, string> };
 type BootstrapResponse = { token: string; library: LibraryEntry[]; templates?: DeckTemplateOption[]; devMode: boolean; interfaces: string[]; initialDeckId?: string };
 type Page = 'library' | 'editor' | 'presentation';
 type View = 'source' | 'split' | 'preview';
@@ -1008,10 +1009,65 @@ async function updatePreview(): Promise<void> {
         fields.append(fieldLabel);
       }
       options.append(summary, fields);
+      const commentDrawer = document.createElement('details');
+      commentDrawer.className = 'slide-comments-drawer';
+      commentDrawer.dataset.slideId = slide.id;
+      const slideComments = slide.comments ?? [];
+      const openCount = slideComments.filter(c => !c.resolved).length;
+      const commentSummary = document.createElement('summary');
+      commentSummary.textContent = slideComments.length
+        ? `Review comments (${openCount} open / ${slideComments.length} total)`
+        : 'Review comments';
+      const commentBody = document.createElement('div');
+      commentBody.className = 'slide-comments-body';
+      slideComments.forEach((item, cIdx) => {
+        const row = document.createElement('div');
+        row.className = 'slide-comment-item';
+        if (item.resolved) row.dataset.resolved = 'true';
+        const textSpan = document.createElement('span');
+        textSpan.textContent = item.author ? `${item.author}: ${item.text}` : item.text;
+        const resolveBtn = document.createElement('button');
+        resolveBtn.type = 'button';
+        resolveBtn.textContent = item.resolved ? 'Reopen' : 'Resolve';
+        resolveBtn.disabled = !canEditPreview();
+        resolveBtn.addEventListener('click', () => {
+          try { editSource(toggleSlideCommentResolved(sourceInput.value, slide.id, cIdx)); }
+          catch (error) { errorNotice(error); }
+        });
+        row.append(textSpan, resolveBtn);
+        commentBody.append(row);
+      });
+      const addCommentRow = document.createElement('div');
+      addCommentRow.className = 'slide-comment-form';
+      const commentInput = document.createElement('input');
+      commentInput.type = 'text';
+      commentInput.maxLength = 300;
+      commentInput.placeholder = 'Add review comment…';
+      commentInput.disabled = !canEditPreview();
+      commentInput.setAttribute('aria-label', `Add review comment on slide ${slide.index + 1}`);
+      const addCommentBtn = document.createElement('button');
+      addCommentBtn.type = 'button';
+      addCommentBtn.textContent = 'Comment';
+      addCommentBtn.disabled = !canEditPreview();
+      const submitSlideComment = () => {
+        const val = commentInput.value.trim();
+        if (!val) return;
+        try {
+          editSource(appendSlideComment(sourceInput.value, slide.id, val));
+          commentInput.value = '';
+        } catch (error) { errorNotice(error); }
+      };
+      addCommentBtn.addEventListener('click', submitSlideComment);
+      commentInput.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') { ev.preventDefault(); submitSlideComment(); }
+      });
+      addCommentRow.append(commentInput, addCommentBtn);
+      commentBody.append(addCommentRow);
+      commentDrawer.append(commentSummary, commentBody);
       const stage = document.createElement('div');
       stage.className = 'stage preview-stage';
       stage.addEventListener('click', () => { selected = slide.id; updateOutline(); });
-      card.append(heading, options, stage);
+      card.append(heading, options, commentDrawer, stage);
       group.append(card);
       const draw = () => {
         if (stage.dataset.rendered) return;
@@ -1574,6 +1630,31 @@ function drawPresenter(): void {
   }
   const notes = session.notes?.[snapshot.slideId] || slide?.notes || '';
   $('speaker-notes').replaceChildren(markdown(notes));
+  const reviewItems = slide?.comments?.filter(c => !c.resolved) ?? [];
+  const liveItems = (session.parkingLot ?? []).filter(p => p.slideId === snapshot.slideId);
+  const totalPrivateComments = reviewItems.length + liveItems.length;
+  text('presenter-comment-count', totalPrivateComments ? `${totalPrivateComments} · Private` : 'Private');
+  const presenterCommentList = $('presenter-comments-list');
+  presenterCommentList.replaceChildren();
+  for (const item of reviewItems) {
+    const row = document.createElement('div');
+    row.className = 'presenter-comment-row';
+    row.textContent = item.author ? `[Review · ${item.author}] ${item.text}` : `[Review] ${item.text}`;
+    presenterCommentList.append(row);
+  }
+  for (const pin of liveItems) {
+    const row = document.createElement('div');
+    row.className = 'presenter-comment-row';
+    const span = document.createElement('span');
+    span.textContent = `[Pin] ${pin.text}`;
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.textContent = '×';
+    delBtn.title = 'Remove pin';
+    delBtn.addEventListener('click', () => { void sendEvent('delete-comment', { commentId: pin.id }); });
+    row.append(span, delBtn);
+    presenterCommentList.append(row);
+  }
   const jump = $<HTMLSelectElement>('jump');
   jump.replaceChildren();
   slides.forEach((item, position) => jump.add(new Option(`${position + 1}. ${optionLabel(item.title || item.body.match(/^#{1,3}\s+(.+)$/m)?.[1] || item.id)}`, item.id)));
@@ -2185,6 +2266,17 @@ function wire(): void {
     });
   }
   $('shortcuts').addEventListener('click', () => dialog('shortcuts-dialog').showModal());
+  const submitParkingNote = () => {
+    const input = $<HTMLInputElement>('parking-lot-input');
+    const val = input.value.trim();
+    if (!val || !session) return;
+    input.value = '';
+    void sendEvent('comment', { text: val });
+  };
+  $('add-parking-lot').addEventListener('click', submitParkingNote);
+  $<HTMLInputElement>('parking-lot-input').addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); submitParkingNote(); }
+  });
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-close]')) {
     button.addEventListener('click', () => dialog(button.dataset.close!).close());
   }

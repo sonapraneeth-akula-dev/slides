@@ -1,3 +1,4 @@
+import type { LiveParkingNote, SlideComment } from './comments';
 import type { Compilation, Deck as SourceDeck, Diagnostic as SourceDiagnostic, Slide as SourceSlide, SlideItem } from './deck';
 import type { Deck, Slide, Snapshot, Stroke } from './render';
 
@@ -5,7 +6,15 @@ function content(items: SlideItem[], step: number, slot = ''): string {
   return items.filter(item => item.step === step && item.slot === slot).map(item => item.text).join('\n').trim();
 }
 
-function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 'items' | 'reveals' | 'metadata'> & { section?: string; title?: string; hideTitle?: boolean; hidden?: boolean; theme?: string; background?: string; backgroundImage?: string; backgroundScrim?: number; transition?: string; duration?: number; dir?: string; lineHeight?: number; paragraphGap?: number; letterSpacing?: number; eyebrow?: string; subtitle?: string; accentBar?: string; revealEffects?: Record<number, string> }): Slide {
+function slide(
+  source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 'items' | 'reveals' | 'metadata'> & {
+    section?: string; title?: string; hideTitle?: boolean; hidden?: boolean; theme?: string; background?: string;
+    backgroundImage?: string; backgroundScrim?: number; transition?: string; duration?: number; dir?: string;
+    lineHeight?: number; paragraphGap?: number; letterSpacing?: number; eyebrow?: string; subtitle?: string;
+    accentBar?: string; revealEffects?: Record<number, string>; comments?: SlideComment[];
+  },
+  includeComments = false,
+): Slide {
   const slots: Record<string, string> = {};
   for (const item of source.items) if (item.slot) slots[item.slot] = content(source.items, 0, item.slot);
   return {
@@ -28,17 +37,18 @@ function slide(source: Pick<SourceSlide, 'id' | 'parent' | 'index' | 'layout' | 
     ...(source.subtitle ? { subtitle: source.subtitle } : {}),
     ...(source.accentBar ? { accentBar: source.accentBar } : {}),
     ...(source.revealEffects ? { revealEffects: source.revealEffects } : {}),
+    ...(includeComments && source.comments?.length ? { comments: source.comments } : {}),
     body: content(source.items, 0),
     slots,
     reveals: Array.from({ length: source.reveals }, (_, index) => content(source.items, index + 1)),
   };
 }
 
-export function renderDeck(source: SourceDeck, assetBase?: string): Deck {
+export function renderDeck(source: SourceDeck, assetBase?: string, includeComments = false): Deck {
   return {
     schemaVersion: 1, title: source.title, ...(source.docMeta ? { docMeta: source.docMeta } : {}),
     theme: String(source.master.theme ?? 'signal'),
-    master: source.master, slides: source.slides.map(slide),
+    master: source.master, slides: source.slides.map(s => slide(s, includeComments)),
     order: source.slides.map(slide => slide.id),
     ...(assetBase ? { assetBase } : {}),
   };
@@ -113,6 +123,7 @@ export interface PrivateState extends PublicState {
   id: string;
   deck: SourceDeck;
   notes: Record<string, string[]>;
+  parkingLot?: LiveParkingNote[];
   localKey: string;
   started: number;
   returnSlideId?: string | null;
@@ -155,12 +166,13 @@ export function publicSnapshot(state: PublicState, assetBase?: string): Snapshot
 }
 
 export function presenterSession(state: PrivateState, assetBase?: string) {
-  const deck = renderDeck(state.deck, assetBase);
+  const deck = renderDeck(state.deck, assetBase, true);
   return {
     sessionId: state.id, localKey: state.localKey,
     returnSlideId: state.returnSlideId ?? null,
     hasMarks: state.hasMarks === true,
     hasSavedMarks: state.hasSavedMarks === true,
+    parkingLot: state.parkingLot ?? [],
     snapshot: {
       schemaVersion: state.schemaVersion, sessionId: state.id, sequence: state.sequence,
       slideId: state.slideId, step: state.step, stage: deck,
