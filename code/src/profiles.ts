@@ -35,6 +35,10 @@ export const createProfiles = () => ServerProfiles.create<LibraryContext>({
   env: isAppEnv(process.env.APP_ENV) ? process.env.APP_ENV : 'dev',
   dataDir: join(libraryRoot, '.web-kit'),
   open: openLibrary,
+  // Default's decks are the user's own files in ~/Presentations, not the app's to delete.
+  canMoveDefault: false,
+  // Asset URLs contain a random token that only the page's own API responses reveal.
+  hasOwnKey: pathname => pathname.startsWith('/api/deck-assets/'),
   // A talk started from a protected profile must not outlive the profile's key.
   close: context => {
     if (!context.protected) return;

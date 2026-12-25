@@ -6,7 +6,7 @@ import { publicAssetPath } from './asset-path';
 import { compileDeck } from './deck';
 import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, readDeckBaseline, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
 import { checkAssetAtDirectory, lintDeck } from './lint';
-import { roots, runInProfile, stat } from './profile-fs';
+import { current, roots, runInProfile, stat } from './profile-fs';
 import { createProfiles } from './profiles';
 import { clearSavedTalkMarks, createTalk, endTalk, event, getOwnTalk, getTalk, localAudienceStream, persistTalkMarks, presenterStream, privateState, publicState, publicViewers, restoreTalkMarks, setPointer, setViewport, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
 import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type ExportOptions } from './export';
@@ -28,8 +28,7 @@ export interface RouterOptions {
 /** Swaps the launch ticket for the owner token before a profile is open, so a lock screen cannot outlast it. */
 const launchPath = '/api/launch';
 const ownerToken = randomBytes(32).toString('base64url');
-const deckAssetToken = randomBytes(24).toString('base64url');
-const editorAssetBase = (id: string) => `/api/deck-assets/${deckAssetToken}/${encodeURIComponent(id)}`;
+const editorAssetBase = (id: string) => `/api/deck-assets/${current().assetToken}/${encodeURIComponent(id)}`;
 const publicTalkAssetBase = (talk: Talk) => `/api/public/${talk.id}/assets/${talk.assetToken}`;
 
 function rejectCrossSite(request: Request): void {
@@ -286,7 +285,7 @@ function ownerRouter(port: number, options?: RouterOptions) {
         const deckAssetMatch = /^\/api\/deck-assets\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/(.+)$/.exec(path);
         if (deckAssetMatch && (request.method === 'GET' || request.method === 'HEAD')) {
           rejectCrossSite(request);
-          if (deckAssetMatch[1] !== deckAssetToken) throw new LibraryError(403, 'Owner asset token required');
+          if (deckAssetMatch[1] !== current().assetToken) throw new LibraryError(403, 'Owner asset token required');
           let relPath: string;
           try { relPath = deckAssetMatch[3].split('/').map(segment => decodeURIComponent(segment)).join('/'); }
           catch { throw new LibraryError(400, 'Invalid asset path'); }
@@ -520,7 +519,8 @@ export function privateRouter(port: number, options?: RouterOptions) {
   let profiles: ReturnType<typeof createProfiles> | undefined;
   return async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
-    const needsProfile = pathname.startsWith('/api/') && !pathname.startsWith('/api/public/') && pathname !== launchPath;
+    const needsProfile = pathname.startsWith('/api/') && !pathname.startsWith('/api/public/')
+      && pathname !== launchPath && pathname !== sampleImageUrl;
     if (!needsProfile) return route(request);
     // Same host and origin rules as the owner routes; the profile package then applies its own.
     const host = request.headers.get('host');

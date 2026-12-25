@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomBytes } from 'node:crypto';
 import * as realFs from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -20,6 +21,8 @@ export interface LibraryContext {
   readonly fs: LibraryFs;
   readonly roots: Roots;
   readonly dispose?: () => void;
+  /** Part of this profile's asset URLs, which the browser loads without the profile's key. */
+  readonly assetToken: string;
   readonly locks: Map<string, Promise<unknown>>;
   readonly verifiedAncestors: Set<string>;
   indexLock: Promise<unknown>;
@@ -37,7 +40,7 @@ export const templatesRoot = join(libraryRoot, 'templates');
 export function newLibraryContext(
   id: string, isProtected: boolean, fs: LibraryFs, roots: Roots, dispose?: () => void,
 ): LibraryContext {
-  return { id, protected: isProtected, fs, roots, dispose, locks: new Map(), verifiedAncestors: new Set(), indexLock: Promise.resolve() };
+  return { id, protected: isProtected, fs, roots, dispose, assetToken: randomBytes(24).toString('base64url'), locks: new Map(), verifiedAncestors: new Set(), indexLock: Promise.resolve() };
 }
 
 export const defaultContext = newLibraryContext('default', false, realFs as unknown as LibraryFs, {
