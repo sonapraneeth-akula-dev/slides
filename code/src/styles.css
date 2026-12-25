@@ -54,6 +54,11 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .actions, .segmented, .navigation, .tree-nav, .toolbar, .dialog-actions { display: flex; align-items: center; gap: 8px; }
 .actions { flex-wrap: wrap; }
 .spacer { flex: 1; }
+wk-profile-button {
+  --wk-accent: #2354ad; --wk-on-accent: #fff; --wk-bg: #fff; --wk-fg: #1b2534; --wk-muted: #5b6470;
+  --wk-line: #bbc7d6; --wk-danger: #c42536; --wk-font: var(--font-sans);
+  --wk-trigger-bg: #fff; --wk-trigger-line: #bbc7d6; --wk-trigger-fg: #1b2534;
+}
 .topbar {
   display: flex;
   align-items: center;

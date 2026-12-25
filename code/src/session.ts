@@ -9,6 +9,7 @@ import { audienceProjection, playableDeck, referencedAssets, type Deck } from '.
 import { findEraseStrokeIndex } from './history';
 import { deleteDeckAnnotations, hasDeckAnnotations, LibraryError, loadDeckAnnotations, openDeck, saveDeckAnnotations } from './library';
 import { parseMagnifierViewport, type MagnifierViewport } from './magnifier';
+import { current } from './profile-fs';
 import { publicSnapshot } from './presentation-model';
 
 interface Mark { slideId: string; step: number; tool: 'pen' | 'highlight'; color: string; width: number; points: { x: number; y: number }[] }
@@ -17,7 +18,7 @@ export interface SseClient {
   close: () => void;
 }
 export interface Talk {
-  id: string; localKey: string; assetToken: string; deckId: string; revision: string; deck: Deck; notes: Record<string, string[]>;
+  id: string; profileId: string; localKey: string; assetToken: string; deckId: string; revision: string; deck: Deck; notes: Record<string, string[]>;
   assets: Map<string, { bytes: Uint8Array<ArrayBuffer>; mime: string }>;
   slideId: string; step: number; sequence: number; started: number; returnSlideId: string | null;
   marks: Mark[]; undoneMarks: Mark[]; hasSavedMarks: boolean; blackout: boolean; canvas: boolean;
@@ -121,7 +122,7 @@ export async function createTalk(deckId: string, revision: string): Promise<Talk
   const first = deck.slides[0];
   const savedExists = await hasDeckAnnotations(deckId);
   const talk: Talk = {
-    id: randomUUID(), localKey: randomBytes(32).toString('base64url'), assetToken: randomBytes(24).toString('base64url'),
+    id: randomUUID(), profileId: current().id, localKey: randomBytes(32).toString('base64url'), assetToken: randomBytes(24).toString('base64url'),
     deckId, revision, deck, assets, notes: Object.fromEntries(deck.slides.map(slide => [slide.id, slide.notes])),
     slideId: first.id, step: 0, sequence: 0, started: Date.now(), returnSlideId: null, marks: [], undoneMarks: [], hasSavedMarks: savedExists, blackout: false, canvas: false, parkingLot: [], laser: null, viewport: null,
     localClients: new Set(), presenterClients: new Set(),
@@ -150,6 +151,17 @@ export function getTalk(id: string): Talk {
   const talk = talks.get(id);
   if (!talk) throw new LibraryError(404, 'Presentation not found');
   return talk;
+}
+
+/** For presenter routes: a talk belongs to the profile that started it, even when the id is known. */
+export function getOwnTalk(id: string): Talk {
+  const talk = getTalk(id);
+  if (talk.profileId !== current().id) throw new LibraryError(404, 'Presentation not found');
+  return talk;
+}
+
+export function endProfileTalks(profileId: string): void {
+  for (const talk of [...talks.values()]) if (talk.profileId === profileId) endTalk(talk, true);
 }
 
 export function publicState(talk: Talk) {

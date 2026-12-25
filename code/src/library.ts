@@ -1,14 +1,14 @@
 import { execFile as execFileCb } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFile, link, lstat, mkdir, open, readFile, readdir, realpath, rename, stat, unlink } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFileCb);
-import { envLibraryRoot } from './app-env';
 import { compileDeck, playableDeck, type DocumentMeta } from './deck';
+import {
+  copyFile, current, link, lstat, mkdir, open, overriddenRoot, readFile, readdir, realpath, rename, roots, stat, unlink,
+} from './profile-fs';
 import { renderDeck } from './presentation-model';
 import type { Slide as RenderedSlide } from './render';
 import { setDeckTitle } from './source-edit';
@@ -22,36 +22,42 @@ export interface DeckCoverPreview {
   readonly assetBase?: string;
 }
 
+// The roots, locks and fs below belong to the profile serving the current request (see profile-fs.ts).
+export { defaultLibraryRoot, featureToursRoot, libraryRoot, presentationsRoot, templatesRoot } from './profile-fs';
 const extensions = new Set(['.md', '.mdx']);
-export const defaultLibraryRoot = join(homedir(), '.slides');
-const envRoot = process.env.SLIDES_LIBRARY === undefined ? envLibraryRoot() : undefined;
-const overriddenRoot = process.env.SLIDES_LIBRARY !== undefined || envRoot !== undefined;
-export const libraryRoot = resolve(process.env.SLIDES_LIBRARY ?? envRoot ?? defaultLibraryRoot);
-export const presentationsRoot = overriddenRoot ? join(libraryRoot, 'presentations') : join(homedir(), 'Presentations');
-export const featureToursRoot = join(libraryRoot, 'feature-tours');
-export const templatesRoot = join(libraryRoot, 'templates');
-const locks = new Map<string, Promise<unknown>>();
-const indexPath = join(libraryRoot, '.slides-library.json');
+const indexPath = () => join(roots().libraryRoot, '.slides-library.json');
 type Catalog = { entries: Record<string, string>; hidden: string[] };
-let indexLock: Promise<unknown> = Promise.resolve();
 
-const systemPrefix = dirname(libraryRoot);
-const verifiedAncestors = new Set<string>();
 export async function hasSymlink(target: string): Promise<boolean> {
   const resolved = resolve(target);
   const canonical = await realpath(resolved);
   if (canonical === resolved) return false;
+  const { verifiedAncestors } = current();
+  const systemPrefix = dirname(roots().libraryRoot);
   const { root } = parse(resolved);
-  let current = root;
+  let ancestor = root;
   for (const segment of resolved.slice(root.length).split(sep).filter(Boolean)) {
-    current = join(current, segment);
-    if (verifiedAncestors.has(current)) continue;
-    if ((await lstat(current)).isSymbolicLink()) return true;
-    if (current === systemPrefix || systemPrefix.startsWith(`${current}${sep}`)) {
-      verifiedAncestors.add(current);
+    ancestor = join(ancestor, segment);
+    if (verifiedAncestors.has(ancestor)) continue;
+    if ((await lstat(ancestor)).isSymbolicLink()) return true;
+    if (ancestor === systemPrefix || systemPrefix.startsWith(`${ancestor}${sep}`)) {
+      verifiedAncestors.add(ancestor);
     }
   }
   return false;
+}
+// A protected profile's index must not hold machine paths, or restoring it elsewhere would break every entry.
+function fromStored(value: Catalog): Catalog {
+  if (!current().protected) return value;
+  const { libraryRoot } = roots();
+  return { ...value, entries: Object.fromEntries(Object.entries(value.entries).map(([id, path]) =>
+    [id, isAbsolute(path) ? path : join(libraryRoot, ...path.split('/'))])) };
+}
+function toStored(value: Catalog): string {
+  if (!current().protected) return JSON.stringify(value);
+  const { libraryRoot } = roots();
+  return JSON.stringify({ ...value, entries: Object.fromEntries(Object.entries(value.entries).map(([id, path]) =>
+    [id, within(libraryRoot, path) ? relative(libraryRoot, path).split(sep).join('/') : path])) });
 }
 async function catalogAt(path: string): Promise<Catalog> {
   let content: string;
@@ -66,9 +72,9 @@ async function catalogAt(path: string): Promise<Catalog> {
       !Array.isArray(value.hidden) ||
       !Object.entries(value.entries).every(([id, path]) => /^[A-Za-z0-9_-]+$/.test(id) && typeof path === 'string') ||
       !value.hidden.every(id => typeof id === 'string')) throw new LibraryError(500, 'Invalid library index');
-  return value as Catalog;
+  return fromStored(value as Catalog);
 }
-async function catalog(): Promise<Catalog> { return catalogAt(indexPath); }
+async function catalog(): Promise<Catalog> { return catalogAt(indexPath()); }
 
 export async function migrateLegacyLibrary(legacyRoot: string, destination: string): Promise<void> {
   legacyRoot = resolve(legacyRoot);
@@ -143,7 +149,7 @@ export function featureTourDeckId(name: string): string {
 }
 
 export async function organizeLibrary(
-  root = libraryRoot, userRoot = presentationsRoot, toursRoot = featureToursRoot
+  root = roots().libraryRoot, userRoot = roots().presentationsRoot, toursRoot = roots().featureToursRoot
 ): Promise<void> {
   await mkdir(root, { recursive: true });
   await mkdir(userRoot, { recursive: true });
@@ -216,7 +222,7 @@ export async function organizeLibrary(
   }
   const index = join(root, '.slides-library.json');
   const temp = `${index}.${randomUUID()}.tmp`;
-  try { await writeIndex(temp, JSON.stringify(existing)); await rename(temp, index); }
+  try { await writeIndex(temp, toStored(existing)); await rename(temp, index); }
   catch (error) { await unlink(temp).catch(() => {}); throw error; }
   for (const move of moves) {
     if (!(await readFile(move.source)).equals(await readFile(move.target))) {
@@ -226,26 +232,36 @@ export async function organizeLibrary(
   }
 }
 
-let migration: Promise<void> | undefined;
 function prepareLibrary(): Promise<void> {
-  return migration ??= (async () => {
-    if (!overriddenRoot) await migrateLegacyLibrary(join(process.cwd(), 'library'), libraryRoot);
+  const context = current();
+  return context.migration ??= (async () => {
+    if (!overriddenRoot && !context.protected) await migrateLegacyLibrary(join(process.cwd(), 'library'), roots().libraryRoot);
     await organizeLibrary();
   })();
 }
 async function updateCatalog<T>(change: (value: Catalog) => T | Promise<T>): Promise<T> {
-  const task = indexLock.catch(() => {}).then(async () => {
+  const context = current();
+  const task = context.indexLock.catch(() => {}).then(async () => {
     await prepareLibrary();
-    await mkdir(libraryRoot, { recursive: true });
+    await mkdir(roots().libraryRoot, { recursive: true });
     const value = await catalog();
     const result = await change(value);
-    const temp = `${indexPath}.${randomUUID()}.tmp`;
-    try { await writeIndex(temp, JSON.stringify(value)); await rename(temp, indexPath); }
+    const temp = `${indexPath()}.${randomUUID()}.tmp`;
+    try { await writeIndex(temp, toStored(value)); await rename(temp, indexPath()); }
     catch (error) { await unlink(temp).catch(() => {}); throw error; }
     return result;
   });
-  indexLock = task;
+  context.indexLock = task;
   return task;
+}
+/** After a restore the folders differ from the catalog: forget the old entries so listDecks finds the restored files. */
+export async function resetCatalogForRestore(): Promise<void> {
+  const { presentationsRoot, featureToursRoot } = roots();
+  const inLibrary = (path: string) => [presentationsRoot, featureToursRoot].some(root => path.startsWith(root + sep));
+  await updateCatalog(value => {
+    value.entries = Object.fromEntries(Object.entries(value.entries).filter(([, path]) => !inLibrary(path)));
+    value.hidden = value.hidden.filter(id => Object.hasOwn(value.entries, id));
+  });
 }
 async function writeIndex(path: string, content: string): Promise<void> {
   const file = await open(path, 'wx');
@@ -286,7 +302,7 @@ async function pathFor(id: string, mustExist = true): Promise<string> {
   const tour = name.startsWith(tourPrefix);
   const filename = tour ? name.slice(tourPrefix.length) : name;
   if (!validName(filename)) throw new LibraryError(400, 'Invalid deck name');
-  const root = tour ? featureToursRoot : presentationsRoot;
+  const root = tour ? roots().featureToursRoot : roots().presentationsRoot;
   await mkdir(root, { recursive: true });
   if (await hasSymlink(root)) throw new LibraryError(403, 'Presentation storage must not be a symlink');
   return join(root, filename);
@@ -324,6 +340,9 @@ export async function readDeckBaseline(
     return { target: 'disk', available: true, text };
   }
   const filePath = await pathFor(id);
+  if (current().protected) {
+    return { target: 'head', available: false, reason: 'Protected profiles have no git history.', text: '' };
+  }
   try {
     const { stdout: rawTop } = await execFileAsync(
       'git',
@@ -451,7 +470,7 @@ export async function deleteDeckAnnotations(id: string): Promise<void> {
   });
 }
 
-export async function listTemplates(customDir = templatesRoot): Promise<DeckTemplateOption[]> {
+export async function listTemplates(customDir = roots().templatesRoot): Promise<DeckTemplateOption[]> {
   const custom: DeckTemplateOption[] = [];
   try {
     await mkdir(customDir, { recursive: true });
@@ -476,7 +495,7 @@ export async function listTemplates(customDir = templatesRoot): Promise<DeckTemp
 export async function resolveStarterContent(
   templateId: string | undefined,
   title: string,
-  customDir = templatesRoot,
+  customDir = roots().templatesRoot,
 ): Promise<string> {
   if (!templateId || templateId === 'blank') {
     return renderStarterTemplate('blank', title);
@@ -509,6 +528,7 @@ export async function resolveStarterContent(
 }
 
 export async function listDecks() {
+  const { presentationsRoot, featureToursRoot } = roots();
   await prepareLibrary();
   await mkdir(presentationsRoot, { recursive: true });
   await mkdir(featureToursRoot, { recursive: true });
@@ -590,6 +610,8 @@ export async function listDecks() {
 }
 
 export async function grantDeck(path: string, relinkId?: string) {
+  if (current().protected) throw new LibraryError(403, 'Protected profiles cannot open files from the disk; create or duplicate a deck instead');
+  const { presentationsRoot, featureToursRoot } = roots();
   if (typeof path !== 'string' || !isAbsolute(path) || !extensions.has(path.slice(path.lastIndexOf('.')).toLowerCase())) {
     throw new LibraryError(400, 'Enter an absolute .md or .mdx file path');
   }
@@ -656,7 +678,7 @@ export async function renameDeck(id: string, name: string, baseRevision: string)
   if (source.revision !== baseRevision) throw new LibraryError(409, 'Deck changed on disk', {
     diskRevision: source.revision, diskText: source.text
   });
-  const nextId = within(featureToursRoot, source.path) ? featureTourDeckId(name) : deckId(name);
+  const nextId = within(roots().featureToursRoot, source.path) ? featureTourDeckId(name) : deckId(name);
   const destination = await pathFor(nextId, false);
   if (destination.toLowerCase() === source.path.toLowerCase()) return openDeck(id);
   await link(source.path, destination);
@@ -685,6 +707,7 @@ export async function deleteDeck(id: string, baseRevision: string, confirm: bool
 
 export async function saveDeck(id: string, baseRevision: string, text: string) {
   if (typeof baseRevision !== 'string' || typeof text !== 'string' || text.length > 2_000_000) throw new LibraryError(400, 'Invalid save request');
+  const { locks } = current();
   const predecessor = locks.get(id) ?? Promise.resolve();
   const task = predecessor.catch(() => {}).then(async () => {
     const disk = await read(id);

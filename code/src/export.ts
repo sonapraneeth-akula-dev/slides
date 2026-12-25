@@ -13,6 +13,7 @@ import { encodeAnimatedGif, resolveExportFrameDelayMs, type GifFrameInput } from
 import { buildHandoutCss, resolvePdfLayout, type PdfLayout } from './handouts';
 import { LibraryError, openDeck } from './library';
 import { renderDeck } from './presentation-model';
+import { current } from './profile-fs';
 import type { Stroke } from './render';
 import { getEmbeddedBundle } from './runtime-assets';
 import { ensureSampleImage, readDeckAsset } from './sample-image';
@@ -531,6 +532,10 @@ async function renderArtifact(
     if (isImageFormat || isAnimatedFormat) {
       throw new LibraryError(503, `Playwright runtime required to export ${format.toUpperCase()}`);
     }
+    if (current().protected) {
+      // The only PDF path without Playwright prints from a temp file, which would hold the deck in plaintext.
+      throw new LibraryError(503, 'Playwright runtime required to export PDF from a protected profile');
+    }
     const pdfBytes = await printPdfViaBrowserCli(browserInfo.executablePath, bootstrapRenderHtml(data.stage.title, css, playerJs, data, false));
     return { bytes: pdfBytes, mime: 'application/pdf', filename };
   }
@@ -620,6 +625,10 @@ async function renderArtifact(
       return { bytes: gifBytes, mime: 'image/gif', filename };
     }
     if (format === 'webm') {
+      if (current().protected) {
+        // Playwright can only record video to a folder, which would hold the deck in plaintext.
+        throw new LibraryError(400, 'Video export is not available in a protected profile. Export to PDF, HTML or GIF instead.');
+      }
       const staticInnerHtml = await page.locator('#export-deck').innerHTML();
       const embeddedFontsCss = buildMasterFontFaceCss(data.stage.master, rel => data.stage.assetMap?.[rel] ?? null);
       const fullCss = embeddedFontsCss ? `${embeddedFontsCss}\n${css}` : css;

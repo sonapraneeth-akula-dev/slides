@@ -2,6 +2,9 @@
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "src/**/*", "scripts/**/*", "tests/**/*"],
   "compilerOptions": {
-    "types": ["bun"]
+    "types": ["bun"],
+    "paths": {
+      "@web-kit/profiles/*": ["../dependencies/web-kit/packages/profiles/src/*"]
+    }
   }
 }

@@ -20,6 +20,7 @@ import { applyRehearsedDurationsToSource, createRehearsalState, pauseRehearsal, 
 import { renderQrSvg } from './qr-svg';
 import { consumeEventStream } from './sse';
 import { renderViewers, type Viewer } from './viewers';
+import { startRemoteProfiles } from '@web-kit/profiles/browser';
 
 type CoverPreview = { title: string; theme: string; master: Record<string, unknown>; slide: Slide; assetBase?: string };
 type LibraryEntry = {
@@ -101,18 +102,34 @@ class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly data: unknown) { super(message); }
 }
 
-async function loadBootstrap(): Promise<BootstrapResponse> {
-  const headers: Record<string, string> = {};
+/** Exchanges the launch ticket for the owner token. Returns the deck to open first, if any. */
+async function launch(): Promise<string | undefined> {
+  try { token = sessionStorage.getItem('slides-owner-token') ?? ''; } catch { /* sessionStorage unavailable */ }
   const ticketMatch = /^#ticket=([A-Za-z0-9_-]+)$/.exec(location.hash);
-  if (ticketMatch) {
-    headers['X-Slides-Ticket'] = ticketMatch[1];
-    try { history.replaceState(null, '', `${location.pathname}${location.search}`); } catch { /* keep loading */ }
-  } else {
-    try {
-      const saved = sessionStorage.getItem('slides-owner-token');
-      if (saved) headers['X-Slides-Token'] = saved;
-    } catch { /* sessionStorage unavailable */ }
-  }
+  if (!ticketMatch) return undefined;
+  try { history.replaceState(null, '', `${location.pathname}${location.search}`); } catch { /* keep loading */ }
+  const response = await fetch('/api/launch', { method: 'POST', headers: { 'X-Slides-Ticket': ticketMatch[1] } });
+  if (!response.ok) throw new Error('This launch link has expired. Start Slides again.');
+  const data = await response.json() as { token: string; initialDeckId?: string };
+  token = data.token;
+  try { sessionStorage.setItem('slides-owner-token', token); } catch { /* ignore */ }
+  return data.initialDeckId;
+}
+
+/** The shared profiles dialog makes its own requests, which need the owner token too. */
+function authorizeProfileRequests(): void {
+  const send = globalThis.fetch;
+  globalThis.fetch = Object.assign((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input, location.href);
+    if (url.origin !== location.origin || !url.pathname.startsWith('/api/profiles')) return send(input, init);
+    const request = new Request(input, init);
+    request.headers.set('X-Slides-Token', token);
+    return send(request);
+  }, send);
+}
+
+async function loadBootstrap(): Promise<BootstrapResponse> {
+  const headers = { 'X-Slides-Token': token };
   const response = await fetch('/api/bootstrap', { cache: 'no-store', headers });
   if (!response.ok) throw new Error(`Bootstrap failed (${response.status}). Start with bun run dev or bun run start.`);
   const data: unknown = await response.json();
@@ -2930,6 +2947,9 @@ function drawTimer(now = Date.now()): void {
 async function init(): Promise<void> {
   wire();
   try {
+    const initialDeckId = await launch();
+    authorizeProfileRequests();
+    await startRemoteProfiles();
     const response = await loadBootstrap();
     token = response.token;
     library = response.library;
@@ -2940,8 +2960,8 @@ async function init(): Promise<void> {
     if (!hosts.options.length) hosts.add(new Option('No LAN interface found', ''));
     $<HTMLButtonElement>('start-share').disabled = !hosts.value;
     renderLibrary();
-    if (response.initialDeckId && library.some(item => item.id === response.initialDeckId)) {
-      await openDeck(response.initialDeckId);
+    if (initialDeckId && library.some(item => item.id === initialDeckId)) {
+      await openDeck(initialDeckId);
     } else {
       show('library');
     }

@@ -1,7 +1,6 @@
-import { constants } from 'node:fs';
-import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { deckDirectory, hasSymlink, LibraryError, libraryRoot } from './library';
+import { deckDirectory, hasSymlink, LibraryError } from './library';
+import { mkdir, readFile, roots, stat, writeFile } from './profile-fs';
 import { readBundledSampleSvg } from './runtime-assets';
 import { parseAnyDeckAsset, sampleImageReference } from './sample-image-reference';
 import { compileSandboxIslandDocument } from './sandbox-island';
@@ -12,18 +11,12 @@ async function bundledImage(): Promise<Buffer> {
   return bytes;
 }
 
-export async function ensureSampleImage(root = libraryRoot): Promise<Buffer> {
+export async function ensureSampleImage(root = roots().libraryRoot): Promise<Buffer> {
   const bytes = await bundledImage();
   const destination = join(root, sampleImageReference);
   await mkdir(join(root, 'assets'), { recursive: true });
-  let sourcePath: string | null = null;
-  for (const directory of ['public', 'dist']) {
-    const candidate = join(process.cwd(), directory, 'sample-landscape.svg');
-    try { await stat(candidate); sourcePath = candidate; break; } catch { /* fallback to embedded bytes */ }
-  }
   try {
-    if (sourcePath) await copyFile(sourcePath, destination, constants.COPYFILE_EXCL);
-    else await writeFile(destination, bytes, { flag: 'wx' });
+    await writeFile(destination, bytes, { flag: 'wx' });
   } catch (error) {
     if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
   }
@@ -100,7 +93,7 @@ export function assetResponse(
   });
 }
 
-export async function readDeckAsset(deckId: string, relPath: string, root = libraryRoot): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string } | null> {
+export async function readDeckAsset(deckId: string, relPath: string, root = roots().libraryRoot): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string } | null> {
   const parsed = parseAnyDeckAsset(`assets/${relPath}`);
   if (!parsed) return null;
   const { rel: normalized, mime } = parsed;
@@ -159,7 +152,7 @@ export async function copyDeckAssetsForImport(
   sourceDeckId: string,
   targetDeckId: string,
   relPaths: readonly string[],
-  root = libraryRoot,
+  root = roots().libraryRoot,
 ): Promise<{ copied: string[]; assetMap: Record<string, string> }> {
   if (!relPaths.length || sourceDeckId === targetDeckId) {
     return { copied: [], assetMap: {} };

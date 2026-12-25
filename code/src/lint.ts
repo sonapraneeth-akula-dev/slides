@@ -1,9 +1,9 @@
-import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { compileDeck, type Compilation } from './deck';
 import { parseChartOrLinkedSpec, safeMermaid } from './fence-validation';
 import { isValidIconName } from './icons';
-import { hasSymlink, libraryRoot } from './library';
+import { hasSymlink } from './library';
+import { readFile, roots, stat } from './profile-fs';
 import { parseAssetReference, parseAudioAssetReference, parseFontAssetReference, parseIslandAssetReference, parseVideoAssetReference, sampleImageReference } from './sample-image-reference';
 import { parseSlideLink } from './slide-link';
 import { extractZoomDirectives, resolveZoomTargetSlide } from './slide-zoom';
@@ -577,7 +577,7 @@ export async function lintDeck(
   };
 }
 
-export async function checkAssetAtDirectory(deckDir: string, relPath: string, root = libraryRoot): Promise<'ok' | 'missing' | 'symlink'> {
+export async function checkAssetAtDirectory(deckDir: string, relPath: string, root = roots().libraryRoot): Promise<'ok' | 'missing' | 'symlink'> {
   for (const candidate of [join(deckDir, 'assets', ...relPath.split('/')), join(root, 'assets', ...relPath.split('/'))]) {
     let info;
     try { info = await stat(candidate); }

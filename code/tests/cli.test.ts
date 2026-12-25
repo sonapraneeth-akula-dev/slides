@@ -42,6 +42,20 @@ describe('CLI parser, launch error codes, and one-use capability bootstrap', () 
     }
   });
 
+  test('the launch ticket guards the profile API and is swapped for a token before unlocking', async () => {
+    const route = privateRouter(12357, { requireTicket: true, launchTicket: 'secret', initialDeckId: 'demo-id' });
+    const call = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
+      route(new Request(`http://127.0.0.1:12357${path}`, { method, headers: { host: '127.0.0.1:12357', ...headers } }));
+
+    for (const path of ['/api/profiles', '/api/profiles/export']) expect((await call(path)).status).toBe(403);
+    const launched = await call('/api/launch', { 'X-Slides-Ticket': 'secret' }, 'POST');
+    const { token, initialDeckId } = await launched.json() as { token: string; initialDeckId: string };
+    expect(initialDeckId).toBe('demo-id');
+    expect((await call('/api/profiles', { 'X-Slides-Token': token })).status).toBe(200);
+    expect((await call('/api/bootstrap', { 'X-Slides-Token': token })).status).toBe(200);
+    expect((await call('/api/launch', { 'X-Slides-Ticket': 'secret' }, 'POST')).status).toBe(403);
+  });
+
   test('enforces single-use ticket exchange and expiry when requireTicket is enabled', async () => {
     const workspace = await mkdtemp(join(tmpdir(), 'slides-ticket-'));
     const prevLib = process.env.SLIDES_LIBRARY;

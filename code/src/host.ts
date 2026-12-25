@@ -1,11 +1,14 @@
+import { MAX_RESTORE_BYTES } from '@web-kit/profiles/server';
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { envHostPort, isProxyHost } from './app-env';
 import { publicAssetPath } from './asset-path';
 import { compileDeck } from './deck';
-import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, featureToursRoot, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, readDeckBaseline, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
+import { createDeck, deckDirectory, deleteDeck, duplicateDeck, featureTourDeckId, filenameTitle, grantDeck, LibraryError, libraryRoot, listDecks, listTemplates, openDeck, readDeckBaseline, removeDeck, renameDeck, resolveStarterContent, saveDeck } from './library';
 import { checkAssetAtDirectory, lintDeck } from './lint';
-import { clearSavedTalkMarks, createTalk, endTalk, event, getTalk, localAudienceStream, persistTalkMarks, presenterStream, privateState, publicState, publicViewers, restoreTalkMarks, setPointer, setViewport, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
+import { roots, runInProfile, stat } from './profile-fs';
+import { createProfiles } from './profiles';
+import { clearSavedTalkMarks, createTalk, endTalk, event, getOwnTalk, getTalk, localAudienceStream, persistTalkMarks, presenterStream, privateState, publicState, publicViewers, restoreTalkMarks, setPointer, setViewport, shareOptions, startShare, stopShare, talkAssetResponse, type Talk } from './session';
 import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type ExportOptions } from './export';
 import { normalizeExportPassphrase } from './encrypted-export';
 import { isValidPdfLayout } from './handouts';
@@ -22,6 +25,8 @@ export interface RouterOptions {
   initialDeckId?: string;
 }
 
+/** Swaps the launch ticket for the owner token before a profile is open, so a lock screen cannot outlast it. */
+const launchPath = '/api/launch';
 const ownerToken = randomBytes(32).toString('base64url');
 const deckAssetToken = randomBytes(24).toString('base64url');
 const editorAssetBase = (id: string) => `/api/deck-assets/${deckAssetToken}/${encodeURIComponent(id)}`;
@@ -65,6 +70,14 @@ async function body(request: Request): Promise<Record<string, unknown>> {
   return data as Record<string, unknown>;
 }
 
+async function tourFileExists(name: string): Promise<boolean> {
+  try { return (await stat(join(roots().featureToursRoot, name))).isFile(); }
+  catch (error) {
+    if (error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR'].includes(String(error.code))) return false;
+    throw error;
+  }
+}
+
 async function installBundledTour(options: {
   baseName: string;
   readText: () => Promise<string | null>;
@@ -95,7 +108,7 @@ async function installBundledTour(options: {
   const tours = (await listDecks())
     .filter(entry => entry.kind === 'tour' && !entry.missing &&
       namePattern.test(entry.name) &&
-      entry.path === join(featureToursRoot, entry.name))
+      entry.path === join(roots().featureToursRoot, entry.name))
     .sort((a, b) => Number(/-(\d+)\.mdx?$/.exec(b.name)?.[1] ?? 1) -
       Number(/-(\d+)\.mdx?$/.exec(a.name)?.[1] ?? 1));
   const installed = await Promise.all(tours.map(async tour => {
@@ -116,7 +129,7 @@ async function installBundledTour(options: {
     if (unedited && reusable.text !== normalize(installText)) {
       revision = (await saveDeck(id, revision, installText)).revision;
     }
-    if (unedited && id !== canonicalId && !(await Bun.file(join(featureToursRoot, filename)).exists())) {
+    if (unedited && id !== canonicalId && !(await tourFileExists(filename))) {
       id = (await renameDeck(id, filename, revision)).id;
     }
     for (const tour of installed) {
@@ -127,7 +140,7 @@ async function installBundledTour(options: {
     return { id };
   }
   let candidate = filename;
-  for (let number = 2; await Bun.file(join(featureToursRoot, candidate)).exists(); number++) {
+  for (let number = 2; await tourFileExists(candidate); number++) {
     candidate = `${options.baseName}-${number}.mdx`;
   }
   const created = await createDeck(candidate, installText, 'tour');
@@ -224,8 +237,16 @@ async function libraryWithAssets() {
     : entry);
 }
 
-export function privateRouter(port: number, options?: RouterOptions) {
+function ownerRouter(port: number, options?: RouterOptions) {
   let ticketConsumed = false;
+  /** The launch ticket works once, for a short time. */
+  const redeemTicket = (request: Request): boolean => {
+    const presentedTicket = request.headers.get('X-Slides-Ticket');
+    if (!presentedTicket || ticketConsumed || presentedTicket !== options?.launchTicket) return false;
+    if (Date.now() > (options.ticketExpiresAt ?? Infinity)) return false;
+    ticketConsumed = true;
+    return true;
+  };
   return async (request: Request): Promise<Response> => {
     try {
       const url = new URL(request.url);
@@ -240,25 +261,16 @@ export function privateRouter(port: number, options?: RouterOptions) {
         return await sampleImageResponse(request.method);
       }
       if (path.startsWith('/api/')) {
+        if (path === launchPath && request.method === 'POST') {
+          rejectCrossSite(request);
+          if (!redeemTicket(request)) throw new LibraryError(403, 'Launch ticket required or expired');
+          return response({ token: ownerToken, initialDeckId: options?.initialDeckId });
+        }
         if (path === '/api/bootstrap' && request.method === 'GET') {
           let includeInitialDeck = Boolean(options?.initialDeckId);
           if (options?.requireTicket) {
-            const presentedTicket = request.headers.get('X-Slides-Ticket');
-            const presentedToken = request.headers.get('X-Slides-Token');
-            const validTicket = Boolean(
-              presentedTicket &&
-              !ticketConsumed &&
-              options.launchTicket &&
-              presentedTicket === options.launchTicket &&
-              Date.now() <= (options.ticketExpiresAt ?? Infinity),
-            );
-            if (validTicket) {
-              ticketConsumed = true;
-            } else if (presentedToken === ownerToken) {
-              includeInitialDeck = false;
-            } else {
-              throw new LibraryError(403, 'Launch ticket required or expired');
-            }
+            if (request.headers.get('X-Slides-Token') === ownerToken) includeInitialDeck = false;
+            else if (!redeemTicket(request)) throw new LibraryError(403, 'Launch ticket required or expired');
           }
           const [library, templates] = await Promise.all([libraryWithAssets(), listTemplates()]);
           await ensureSampleImage();
@@ -419,7 +431,7 @@ export function privateRouter(port: number, options?: RouterOptions) {
         }
         const talkMatch = /^\/api\/sessions\/([a-f0-9-]+)(?:\/(events|share|pointer|viewport|stream|export|annotations))?$/.exec(path);
         if (talkMatch) {
-          const talk = getTalk(talkMatch[1]);
+          const talk = getOwnTalk(talkMatch[1]);
           if (!talkMatch[2] && request.method === 'GET') return response(presenterSession(privateState(talk), publicTalkAssetBase(talk)));
           if (!talkMatch[2] && request.method === 'DELETE') {
             const data = await body(request);
@@ -498,9 +510,41 @@ export function privateRouter(port: number, options?: RouterOptions) {
   };
 }
 
+/**
+ * Public routes (audience pages, talk assets, UI files) never touch a
+ * profile, so they work while it is locked or without its cookie. Everything else, including the
+ * profile API, runs inside the caller's profile.
+ */
+export function privateRouter(port: number, options?: RouterOptions) {
+  const route = ownerRouter(port, options);
+  let profiles: ReturnType<typeof createProfiles> | undefined;
+  return async (request: Request): Promise<Response> => {
+    const { pathname } = new URL(request.url);
+    const needsProfile = pathname.startsWith('/api/') && !pathname.startsWith('/api/public/') && pathname !== launchPath;
+    if (!needsProfile) return route(request);
+    // Same host and origin rules as the owner routes; the profile package then applies its own.
+    const host = request.headers.get('host');
+    const origin = request.headers.get('origin');
+    const hostOk = host === `127.0.0.1:${port}` && (origin === null || origin === `http://127.0.0.1:${port}`);
+    if (!hostOk && !isProxyHost(host, origin)) return response({ error: 'Invalid host or origin' }, 403);
+    // The profile API is answered by the package, so the owner routes never see it to check it.
+    const isProfileApi = pathname === '/api/profiles' || pathname.startsWith('/api/profiles/');
+    if (options?.requireTicket && isProfileApi && request.headers.get('X-Slides-Token') !== ownerToken) {
+      return response({ error: 'Owner token required' }, 403);
+    }
+    try {
+      const open = await (profiles ??= createProfiles());
+      return await open.handle(request, context => runInProfile(context, () => route(request)));
+    } catch (error) {
+      console.error('Host request failed:', error);
+      return response({ error: 'Host request failed' }, 500);
+    }
+  };
+}
+
 export function startHost(port = 0, options?: RouterOptions) {
   let router: ReturnType<typeof privateRouter>;
-  const server = Bun.serve({ hostname: process.env.HOST ?? '127.0.0.1', port, idleTimeout: 30, fetch(request: Request): Promise<Response> { return router(request); } });
+  const server = Bun.serve({ hostname: process.env.HOST ?? '127.0.0.1', port, idleTimeout: 30, maxRequestBodySize: MAX_RESTORE_BYTES, fetch(request: Request): Promise<Response> { return router(request); } });
   if (!server.port) throw new Error('Owner listener has no port');
   router = privateRouter(server.port, options);
   return server;

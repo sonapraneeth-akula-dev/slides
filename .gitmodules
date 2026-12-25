@@ -1,0 +1,5 @@
+[submodule "dependencies/web-kit"]
+	path = dependencies/web-kit
+	url = https://github.com/sonapraneeth-akula-dev/web-kit.git
+	branch = main
+	shallow = true

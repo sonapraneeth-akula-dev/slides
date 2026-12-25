@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 
 const apiPort = process.env.SLIDES_DEV_API_PORT;
@@ -6,6 +7,9 @@ const apiOrigin = apiPort && `http://127.0.0.1:${apiPort}`;
 export default defineConfig({
   output: 'static',
   vite: {
+    resolve: {
+      alias: { '@web-kit/profiles': fileURLToPath(new URL('../dependencies/web-kit/packages/profiles/src', import.meta.url)) },
+    },
     build: {
       // Mermaid's lazy-loaded ELK diagram layout engine chunk exceeds 500 kB on its own.
       chunkSizeWarningLimit: 1600,
