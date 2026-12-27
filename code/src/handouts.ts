@@ -1,7 +1,8 @@
+import data from './data/handout-layouts.json';
 import type { AspectRatioSpec } from './slide-options';
 
-export const pdfLayouts = ['slides', 'handout-2', 'handout-3', 'handout-4', 'handout-6', 'notes'] as const;
-export type PdfLayout = typeof pdfLayouts[number];
+export type PdfLayout = keyof typeof data;
+export const pdfLayouts = Object.keys(data) as readonly PdfLayout[];
 
 export interface PdfLayoutSpec {
   readonly id: PdfLayout;
@@ -16,14 +17,8 @@ export interface PdfLayoutSpec {
   readonly filenameSuffix: string;
 }
 
-export const pdfLayoutOptions: ReadonlyArray<{ readonly id: PdfLayout; readonly label: string }> = [
-  { id: 'slides', label: 'Full slides (1 / page)' },
-  { id: 'handout-2', label: 'Handout — 2 / page' },
-  { id: 'handout-3', label: 'Handout — 3 / page + lines' },
-  { id: 'handout-4', label: 'Handout — 4 / page' },
-  { id: 'handout-6', label: 'Handout — 6 / page' },
-  { id: 'notes', label: 'Slides + speaker notes' },
-];
+export const pdfLayoutOptions: ReadonlyArray<{ readonly id: PdfLayout; readonly label: string }> =
+  pdfLayouts.map((id) => ({ id, label: data[id].label }));
 
 export function isValidPdfLayout(raw: unknown): raw is PdfLayout {
   return typeof raw === 'string' && pdfLayouts.includes(raw as PdfLayout);
@@ -31,41 +26,9 @@ export function isValidPdfLayout(raw: unknown): raw is PdfLayout {
 
 export function resolvePdfLayout(raw: unknown, slideSpec: AspectRatioSpec): PdfLayoutSpec {
   const id: PdfLayout = isValidPdfLayout(raw) ? raw : 'slides';
-  switch (id) {
-    case 'handout-2':
-      return {
-        id, label: 'Handout — 2 / page', slidesPerPage: 2, columns: 1, rows: 2,
-        ruledLines: false, includeNotes: false, pageWidthPx: 816, pageHeightPx: 1056, filenameSuffix: '-handout-2up',
-      };
-    case 'handout-3':
-      return {
-        id, label: 'Handout — 3 / page + lines', slidesPerPage: 3, columns: 1, rows: 3,
-        ruledLines: true, includeNotes: false, pageWidthPx: 816, pageHeightPx: 1056, filenameSuffix: '-handout-3up',
-      };
-    case 'handout-4':
-      return {
-        id, label: 'Handout — 4 / page', slidesPerPage: 4, columns: 2, rows: 2,
-        ruledLines: false, includeNotes: false, pageWidthPx: 1056, pageHeightPx: 816, filenameSuffix: '-handout-4up',
-      };
-    case 'handout-6':
-      return {
-        id, label: 'Handout — 6 / page', slidesPerPage: 6, columns: 2, rows: 3,
-        ruledLines: false, includeNotes: false, pageWidthPx: 816, pageHeightPx: 1056, filenameSuffix: '-handout-6up',
-      };
-    case 'notes':
-      return {
-        id, label: 'Slides + speaker notes', slidesPerPage: 1, columns: 1, rows: 1,
-        ruledLines: false, includeNotes: true, pageWidthPx: 816, pageHeightPx: 1056, filenameSuffix: '-notes',
-      };
-    case 'slides':
-    default:
-      return {
-        id: 'slides', label: 'Full slides (1 / page)', slidesPerPage: 1, columns: 1, rows: 1,
-        ruledLines: false, includeNotes: false, pageWidthPx: slideSpec.widthPx, pageHeightPx: slideSpec.heightPx, filenameSuffix: '',
-      };
-  }
+  const { pageWidthPx, pageHeightPx, ...spec } = data[id];
+  return { id, ...spec, pageWidthPx: pageWidthPx ?? slideSpec.widthPx, pageHeightPx: pageHeightPx ?? slideSpec.heightPx };
 }
-
 export function chunkHandoutPages<T>(items: readonly T[], slidesPerPage: number): T[][] {
   const step = Math.max(1, Math.floor(slidesPerPage));
   const pages: T[][] = [];

@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --font-sans: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Ubuntu", "Cantarell", "Noto Sans", "Liberation Sans", system-ui, sans-serif;
   --font-mono: "Cascadia Code PL", "Cascadia Code", "Cascadia Mono", "SF Mono", "JetBrains Mono", "Fira Code", "Ubuntu Mono", ui-monospace, "Consolas", "Menlo", "DejaVu Sans Mono", "Liberation Mono", monospace;
   font-family: var(--font-sans);
@@ -54,7 +55,8 @@ a.slide-invalid-link { color: #64748b; text-decoration: line-through; cursor: no
 .actions, .segmented, .navigation, .tree-nav, .toolbar, .dialog-actions { display: flex; align-items: center; gap: 8px; }
 .actions { flex-wrap: wrap; }
 .spacer { flex: 1; }
-wk-profile-button {
+wk-profile-button,
+wk-profiles-dialog {
   --wk-accent: #2354ad; --wk-on-accent: #fff; --wk-bg: #fff; --wk-fg: #1b2534; --wk-muted: #5b6470;
   --wk-line: #bbc7d6; --wk-danger: #c42536; --wk-font: var(--font-sans);
   --wk-trigger-bg: #fff; --wk-trigger-line: #bbc7d6; --wk-trigger-fg: #1b2534;
@@ -129,8 +131,8 @@ wk-profile-button {
 .library-demo strong { color: #1b2534; }
 .library-demo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .library-demo button { color: #194686; border-color: #a9c0e9; background: #edf3ff; font-weight: 600; }
-.library-demo #open-leakmon-demo { color: #fff; border-color: #0d9488; background: #0d9488; }
-.library-demo #open-leakmon-demo:hover:not(:disabled) { border-color: #0f766e; background: #0f766e; }
+.library-demo #open-leakmon-demo { color: #fff; border-color: #0f766e; background: #0f766e; }
+.library-demo #open-leakmon-demo:hover:not(:disabled) { border-color: #115e59; background: #115e59; }
 .library-start { padding: 24px; border: 1px solid #dae2ed; border-radius: 0; background: #fff; }
 .library-open { margin-top: 24px; padding-top: 24px; border-top: 1px solid #dae2ed; }
 .library-create label, .library-open label, .share-dialog label { display: block; margin-bottom: 8px; font-weight: 600; }
@@ -1565,7 +1567,8 @@ wk-profile-button {
 .viewer-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
 .viewer-avatar { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid #fff; border-radius: 50%; background: hsl(var(--hue, 210) 60% 34%); color: #fff; font-weight: 700; font-size: 14px; cursor: default; }
 .toast { position: fixed; z-index: 20; bottom: 20px; right: 20px; max-width: min(420px, 90vw); padding: 14px 20px; border-radius: 0; color: #fff; background: #9a2534; box-shadow: 0 4px 20px #0005; }
-dialog { width: min(92vw, 800px); max-height: 85dvh; overflow: auto; padding: 24px; border: 1px solid #cbd5e4; border-radius: 0; box-shadow: 0 20px 70px #0007; }
+select option { background: #fff; color: #1b2534; }
+dialog { background: #fff; color: #1b2534; width: min(92vw, 800px); max-height: 85dvh; overflow: auto; padding: 24px; border: 1px solid #cbd5e4; border-radius: 0; box-shadow: 0 20px 70px #0007; }
 dialog::backdrop { background: #101c30a8; }
 dialog label { display: block; margin: 10px 0; }
 dialog input, dialog select { display: block; width: 100%; margin-top: 5px; }

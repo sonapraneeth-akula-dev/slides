@@ -5,5 +5,5 @@ build/
 test-results/
 playwright-report/
 library/
-data/
-code/data/
+/data/
+/code/data/

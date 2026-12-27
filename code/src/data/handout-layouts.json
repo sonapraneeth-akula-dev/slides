@@ -1,0 +1,68 @@
+{
+  "slides": {
+    "label": "Full slides (1 / page)",
+    "slidesPerPage": 1,
+    "columns": 1,
+    "rows": 1,
+    "ruledLines": false,
+    "includeNotes": false,
+    "pageWidthPx": null,
+    "pageHeightPx": null,
+    "filenameSuffix": ""
+  },
+  "handout-2": {
+    "label": "Handout — 2 / page",
+    "slidesPerPage": 2,
+    "columns": 1,
+    "rows": 2,
+    "ruledLines": false,
+    "includeNotes": false,
+    "pageWidthPx": 816,
+    "pageHeightPx": 1056,
+    "filenameSuffix": "-handout-2up"
+  },
+  "handout-3": {
+    "label": "Handout — 3 / page + lines",
+    "slidesPerPage": 3,
+    "columns": 1,
+    "rows": 3,
+    "ruledLines": true,
+    "includeNotes": false,
+    "pageWidthPx": 816,
+    "pageHeightPx": 1056,
+    "filenameSuffix": "-handout-3up"
+  },
+  "handout-4": {
+    "label": "Handout — 4 / page",
+    "slidesPerPage": 4,
+    "columns": 2,
+    "rows": 2,
+    "ruledLines": false,
+    "includeNotes": false,
+    "pageWidthPx": 1056,
+    "pageHeightPx": 816,
+    "filenameSuffix": "-handout-4up"
+  },
+  "handout-6": {
+    "label": "Handout — 6 / page",
+    "slidesPerPage": 6,
+    "columns": 2,
+    "rows": 3,
+    "ruledLines": false,
+    "includeNotes": false,
+    "pageWidthPx": 816,
+    "pageHeightPx": 1056,
+    "filenameSuffix": "-handout-6up"
+  },
+  "notes": {
+    "label": "Slides + speaker notes",
+    "slidesPerPage": 1,
+    "columns": 1,
+    "rows": 1,
+    "ruledLines": false,
+    "includeNotes": true,
+    "pageWidthPx": 816,
+    "pageHeightPx": 1056,
+    "filenameSuffix": "-notes"
+  }
+}
