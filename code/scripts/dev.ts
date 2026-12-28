@@ -21,13 +21,14 @@ async function availablePort(exclude: number, preferred?: number): Promise<numbe
   throw new Error('No available development API port.');
 }
 
-const preferredUiPort = Number(process.env.SLIDES_DEV_PORT ?? 18062);
+const devHost = process.env.HOST ?? '127.0.0.1';
+const preferredUiPort = Number(process.env.UI_PORT ?? process.env.SLIDES_DEV_PORT ?? 18062);
 if (!Number.isInteger(preferredUiPort) || preferredUiPort < 1024 || preferredUiPort > 65535) throw new Error('Invalid development UI port.');
 const uiPort = await availablePort(-1, preferredUiPort);
-if (process.env.SLIDES_DEV_PORT !== undefined && uiPort !== preferredUiPort) {
+if ((process.env.UI_PORT !== undefined || process.env.SLIDES_DEV_PORT !== undefined) && uiPort !== preferredUiPort) {
   throw new Error(`Development UI port ${preferredUiPort} is already in use.`);
 }
-const requestedApiPort = await availablePort(uiPort, Number(process.env.SLIDES_DEV_API_PORT ?? 20062));
+const requestedApiPort = await availablePort(uiPort, Number(process.env.API_PORT ?? process.env.SLIDES_DEV_API_PORT ?? 20062));
 const env = { ...process.env, APP_ENV: process.env.APP_ENV ?? 'dev', SLIDES_DEV_MODE: '1', SLIDES_DEV_API_PORT: String(requestedApiPort) };
 const children: ReturnType<typeof spawn>[] = [];
 let stopping = false;
@@ -97,7 +98,7 @@ try {
   });
   await waitFor(`http://127.0.0.1:${apiPort}/api/bootstrap`, api, async response => response.ok && (await response.json()).devMode === true);
 
-  const ui = spawn(process.execPath, ['./node_modules/astro/bin/astro.mjs', 'dev', '--ignore-lock', '--host', '127.0.0.1', '--port', String(uiPort)], {
+  const ui = spawn(process.execPath, ['./node_modules/astro/bin/astro.mjs', 'dev', '--ignore-lock', '--host', devHost, '--port', String(uiPort)], {
     cwd: process.cwd(), env: { ...env, SLIDES_DEV_API_PORT: String(apiPort) }, stdio: 'inherit',
   });
   children.push(ui);
