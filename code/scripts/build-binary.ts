@@ -46,7 +46,13 @@ const [audienceAssetsRaw, featureTourMdx, leakmonShowcaseMdx, sampleSvg, exportC
 ]);
 
 const entryFile = join(buildDir, '_standalone-entry.ts');
+const catalogNames = ['templates', 'slide-options', 'handout-layouts', 'master-samples'];
+const catalogData = Object.fromEntries(await Promise.all(catalogNames.map(async (name) => [
+  name,
+  JSON.parse(await readFile(join(root, 'src', 'data', `${name}.json`), 'utf8')) as unknown,
+])));
 const bundlePayload = {
+  catalogData,
   distFiles,
   audienceAssets: JSON.parse(audienceAssetsRaw) as string[],
   featureTourMdx,

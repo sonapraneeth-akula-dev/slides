@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { registerEmbeddedCatalogs, type CatalogName } from './runtime-data';
 
 export interface EmbeddedBundle {
+  catalogData: Partial<Record<CatalogName, unknown>>;
   distFiles: Record<string, { base64: string; mime: string }>;
   audienceAssets: string[];
   featureTourMdx: string;
@@ -17,6 +19,7 @@ let embeddedBundle: EmbeddedBundle | null = null;
 
 export function registerEmbeddedBundle(bundle: EmbeddedBundle): void {
   embeddedBundle = bundle;
+  registerEmbeddedCatalogs(bundle.catalogData);
 }
 
 export function getEmbeddedBundle(): EmbeddedBundle | null {

@@ -1,7 +1,7 @@
-import bundledHandoutLayouts from './data/handout-layouts.json';
-import bundledMasterSamples from './data/master-samples.json';
-import bundledSlideOptions from './data/slide-options.json';
-import bundledTemplates from './data/templates.json';
+import type bundledHandoutLayouts from './data/handout-layouts.json';
+import type bundledMasterSamples from './data/master-samples.json';
+import type bundledSlideOptions from './data/slide-options.json';
+import type bundledTemplates from './data/templates.json';
 
 export interface CatalogMap {
   readonly templates: typeof bundledTemplates;
@@ -15,14 +15,17 @@ export const catalogNames: readonly CatalogName[] = ['templates', 'slide-options
 /** Public URL the host serves the live catalogs from. */
 export const catalogUrl = '/data/slides-catalog.json';
 
-// Bundled copies are only a fallback for standalone binaries and exported decks with no src/data on disk.
-const bundled: CatalogMap = {
-  templates: bundledTemplates,
-  'slide-options': bundledSlideOptions,
-  'handout-layouts': bundledHandoutLayouts,
-  'master-samples': bundledMasterSamples,
-};
+// Browser bundles carry no catalog bytes: the host-served snapshot (browser) or the embedded copy (standalone binary) fills these in.
+let embedded: Partial<CatalogMap> = {};
 
+/** Server side: standalone binaries register their embedded catalogs as the on-disk fallback. */
+export function registerEmbeddedCatalogs(catalogs: Partial<Record<CatalogName, unknown>>): void {
+  embedded = catalogs as Partial<CatalogMap>;
+}
+
+// Exported decks carry only the catalogs they render with; the rest are never read at runtime.
+const emptyCatalogs: Partial<CatalogMap> = { templates: {} as CatalogMap['templates'], 'master-samples': [] as unknown as CatalogMap['master-samples'] };
+const arrayCatalogs: ReadonlySet<CatalogName> = new Set<CatalogName>(['master-samples']);
 interface NodeModules {
   readonly fs: typeof import('node:fs');
   readonly path: typeof import('node:path');
@@ -41,12 +44,12 @@ const node = loadNode();
 
 let browserCatalogs: Partial<CatalogMap> = {};
 
-/** Browser side: replaces the bundled fallback with catalogs fetched from the host. */
+/** Browser side: replaces the embedded fallback with catalogs fetched from the host. */
 export function applyCatalogs(snapshot: Partial<Record<CatalogName, unknown>>): void {
   const next: Partial<Record<CatalogName, unknown>> = {};
   for (const name of catalogNames) {
     const value = snapshot[name];
-    if (typeof value === 'object' && value !== null && Array.isArray(value) === Array.isArray(bundled[name])) next[name] = value;
+    if (typeof value === 'object' && value !== null && Array.isArray(value) === arrayCatalogs.has(name)) next[name] = value;
   }
   browserCatalogs = next as Partial<CatalogMap>;
 }
@@ -93,7 +96,7 @@ function readDisk(name: CatalogName): object | undefined {
   if (cached?.stamp === stamp) return cached.value;
   try {
     const value: unknown = JSON.parse(node.fs.readFileSync(file, 'utf8'));
-    if (typeof value !== 'object' || value === null || Array.isArray(value) !== Array.isArray(bundled[name])) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value) !== arrayCatalogs.has(name)) {
       throw new Error('Unexpected catalog shape');
     }
     diskCache.set(file, { stamp, value });
@@ -104,9 +107,11 @@ function readDisk(name: CatalogName): object | undefined {
   }
 }
 
-/** Current catalog: disk (mtime-cached) on server/CLI, host-fetched snapshot in the browser, else bundled. */
+/** Current catalog: disk (mtime-cached) on server/CLI, host-fetched snapshot in the browser, else embedded. */
 export function getCatalog<K extends CatalogName>(name: K): CatalogMap[K] {
-  return (readDisk(name) ?? browserCatalogs[name] ?? bundled[name]) as CatalogMap[K];
+  const value = readDisk(name) ?? browserCatalogs[name] ?? embedded[name] ?? emptyCatalogs[name];
+  if (!value) throw new Error(`Catalog '${name}' is not loaded`);
+  return value as CatalogMap[K];
 }
 
 export function catalogSnapshot(): CatalogMap {
@@ -116,9 +121,9 @@ export function catalogSnapshot(): CatalogMap {
 /** Changes whenever any catalog file on disk changes; used as the HTTP ETag. */
 export function catalogStamp(): string {
   const dir = resolveDataDir();
-  if (!dir || !node) return 'bundled';
+  if (!dir || !node) return 'embedded';
   const { path } = node;
-  return catalogNames.map((name) => statStamp(path.join(dir, `${name}.json`)) ?? 'bundled').join('|');
+  return catalogNames.map((name) => statStamp(path.join(dir, `${name}.json`)) ?? 'embedded').join('|');
 }
 
 /** Memoizes `build` until the source catalog object changes. */
