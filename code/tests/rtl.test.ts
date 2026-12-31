@@ -5,7 +5,7 @@ import { resolveTextDirection, textDirections } from '../src/slide-options';
 import { setMaster, setSlideDir } from '../src/source-edit';
 
 describe('RTL & BiDi Slide Support (B-13)', () => {
-  test.each(textDirections)('compiles, projects, and renders dir="%s" on master and slide', dir => {
+  test.each([...textDirections])('compiles, projects, and renders dir="%s" on master and slide', dir => {
     const src = [
       '---',
       'slides:',

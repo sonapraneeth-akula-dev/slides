@@ -1,6 +1,6 @@
 import { layouts } from './source-edit';
 import type { Slide } from './render';
-import samplesJson from './data/master-samples.json';
+import { derived, getCatalog, live } from './runtime-data';
 import { sampleImageReference } from './sample-image-reference';
 
 type Layout = typeof layouts[number];
@@ -11,17 +11,21 @@ interface SampleDefinition {
   body: string;
   slots?: Record<string, string>;
 }
+type MasterSample = { section: string; title: string; slide: Slide & { layout: Layout } };
 
 const fill = (text: string) => text.replaceAll('{{sampleImage}}', sampleImageReference);
-const samples: SampleDefinition[] = (samplesJson as Array<Omit<SampleDefinition, 'layout'> & { layout: string }>).map(
-  ({ body, slots, ...rest }) => ({
-    ...rest,
-    layout: rest.layout as Layout,
-    body: fill(body),
-    ...(slots && { slots: Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, fill(v)])) }),
-  }),
-);
-export const masterSamples: Array<{ section: string; title: string; slide: Slide & { layout: Layout } }> = samples.map(({ section, title, layout, body, slots }, index) => ({
-  section, title,
-  slide: { id: `master-sample-${index + 1}`, index, layout, body, slots: slots ?? {}, reveals: [] }
-}));
+const build = derived(() => getCatalog('master-samples'), (json): MasterSample[] => {
+  const samples: SampleDefinition[] = (json as Array<Omit<SampleDefinition, 'layout'> & { layout: string }>).map(
+    ({ body, slots, ...rest }) => ({
+      ...rest,
+      layout: rest.layout as Layout,
+      body: fill(body),
+      ...(slots && { slots: Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, fill(v)])) }),
+    }),
+  );
+  return samples.map(({ section, title, layout, body, slots }, index) => ({
+    section, title,
+    slide: { id: `master-sample-${index + 1}`, index, layout, body, slots: slots ?? {}, reveals: [] }
+  }));
+});
+export const masterSamples: MasterSample[] = live(build);

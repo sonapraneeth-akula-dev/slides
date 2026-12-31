@@ -1,3 +1,4 @@
+import './catalog-preload';
 import type { MagnifierViewport } from './magnifier';
 import type { PointerPosition, Snapshot } from './render';
 import { drawPointer, drawStage, drawViewport, isNewSnapshot } from './stage-view';

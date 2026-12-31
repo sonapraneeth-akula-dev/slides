@@ -1,8 +1,11 @@
-import data from './data/handout-layouts.json';
+import { derived, getCatalog, live, type CatalogMap } from './runtime-data';
 import type { AspectRatioSpec } from './slide-options';
 
-export type PdfLayout = keyof typeof data;
-export const pdfLayouts = Object.keys(data) as readonly PdfLayout[];
+type HandoutData = CatalogMap['handout-layouts'];
+export type PdfLayout = keyof HandoutData;
+const data = (): HandoutData => getCatalog('handout-layouts');
+const layoutIds = derived(data, (layouts) => Object.keys(layouts) as PdfLayout[]);
+export const pdfLayouts: readonly PdfLayout[] = live(layoutIds);
 
 export interface PdfLayoutSpec {
   readonly id: PdfLayout;
@@ -17,8 +20,9 @@ export interface PdfLayoutSpec {
   readonly filenameSuffix: string;
 }
 
-export const pdfLayoutOptions: ReadonlyArray<{ readonly id: PdfLayout; readonly label: string }> =
-  pdfLayouts.map((id) => ({ id, label: data[id].label }));
+const optionList = derived(data, (layouts) =>
+  (Object.keys(layouts) as PdfLayout[]).map((id) => ({ id, label: layouts[id].label })));
+export const pdfLayoutOptions: ReadonlyArray<{ readonly id: PdfLayout; readonly label: string }> = live(optionList);
 
 export function isValidPdfLayout(raw: unknown): raw is PdfLayout {
   return typeof raw === 'string' && pdfLayouts.includes(raw as PdfLayout);
@@ -26,7 +30,7 @@ export function isValidPdfLayout(raw: unknown): raw is PdfLayout {
 
 export function resolvePdfLayout(raw: unknown, slideSpec: AspectRatioSpec): PdfLayoutSpec {
   const id: PdfLayout = isValidPdfLayout(raw) ? raw : 'slides';
-  const { pageWidthPx, pageHeightPx, ...spec } = data[id];
+  const { pageWidthPx, pageHeightPx, ...spec } = data()[id];
   return { id, ...spec, pageWidthPx: pageWidthPx ?? slideSpec.widthPx, pageHeightPx: pageHeightPx ?? slideSpec.heightPx };
 }
 export function chunkHandoutPages<T>(items: readonly T[], slidesPerPage: number): T[][] {

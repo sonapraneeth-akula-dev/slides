@@ -1,4 +1,5 @@
 import type { ChartData } from './fence-validation';
+import { getCatalog } from './runtime-data';
 
 export interface ChartThemeColors {
   readonly text: string;
@@ -7,22 +8,9 @@ export interface ChartThemeColors {
   readonly splitLine: string;
 }
 
-const LIGHT_CHART_COLORS: ChartThemeColors = {
-  text: '#0f172a',
-  muted: '#475569',
-  axisLine: '#94a3b8',
-  splitLine: '#e2e8f0',
-};
-
-const DARK_CHART_COLORS: ChartThemeColors = {
-  text: '#f1f5f9',
-  muted: '#cbd5e1',
-  axisLine: '#64748b',
-  splitLine: '#334155',
-};
-
 export function resolveChartThemeColors(isDark: boolean): ChartThemeColors {
-  return isDark ? DARK_CHART_COLORS : LIGHT_CHART_COLORS;
+  const { light, dark } = getCatalog('slide-options').chartPalettes;
+  return isDark ? dark : light;
 }
 
 export function chartPointCount(chart: ChartData): number {

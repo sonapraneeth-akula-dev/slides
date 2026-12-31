@@ -1,3 +1,4 @@
+import './catalog-preload';
 import { clearTheme, deleteSlide, duplicateSlide, editableBlocks, findSlideOffset, hasUniqueSlideIds, insertSampleSlide, insertSlide, layouts, moveSlide, propagateSlideIdChange, replaceEditableBlock, setDeckTitle, setDocumentMeta, setLayout, setMaster, setSlideBackground, setSlideBackgroundImage, setSlideDir, setSlideHidden, setSlideHideTitle, setSlideMetadata, setSlideSection, setSlideSpacing, setSlideTheme, setSlideTransition, setTheme, themeNames, type DocumentMetaField } from './source-edit';
 import { appendSlideComment, toggleSlideCommentResolved, type LiveParkingNote } from './comments';
 import { builtInTemplates, type DeckTemplateOption } from './templates';
@@ -9,7 +10,7 @@ import { aspectRatioSpecs, aspectRatios, backgroundStyles, metadataPositions, me
 import { preferredScrollBehavior } from './a11y';
 import { validFontFamily } from './font-family';
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory, type HistoryState } from './history';
-import { isValidPdfLayout, type PdfLayout } from './handouts';
+import { isValidPdfLayout, pdfLayoutOptions, pdfLayouts, type PdfLayout } from './handouts';
 import { resolveAutoAdvanceDuration, resolveNextAutoStep } from './kiosk';
 import { filterAndSortLibrary, type LibrarySort } from './library-filter';
 import { computeSorterDropSide, resolveSorterDropTarget } from './sorter';
@@ -1979,9 +1980,19 @@ function populateTemplates(options: readonly DeckTemplateOption[] = builtInTempl
   if ([...select.options].some(opt => opt.value === current)) select.value = current;
 }
 
+function populatePdfLayouts(): void {
+  for (const id of ['export-pdf-layout', 'presenter-export-pdf-layout']) {
+    const select = $<HTMLSelectElement>(id);
+    const current = select.value;
+    select.replaceChildren(...pdfLayoutOptions.map(item => new Option(item.label, item.id)));
+    if (pdfLayouts.includes(current as PdfLayout)) select.value = current;
+  }
+}
+
 function wire(): void {
   $<HTMLSelectElement>('theme').replaceChildren(...themeNames.map(name => new Option(optionLabel(name), name)));
   populateTemplates();
+  populatePdfLayouts();
   $('create').addEventListener('click', () => {
     const name = $<HTMLInputElement>('deck-name').value.trim();
     if (!name) { notify('Enter a deck name.'); return; }

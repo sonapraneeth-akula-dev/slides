@@ -11,6 +11,7 @@ import type { ExportDocumentData, ExportFrame } from './export-player';
 import { buildMasterFontFaceCss } from './font-family';
 import { encodeAnimatedGif, resolveExportFrameDelayMs, type GifFrameInput } from './gif-encoder';
 import { buildHandoutCss, resolvePdfLayout, type PdfLayout } from './handouts';
+import { getCatalog } from './runtime-data';
 import { LibraryError, openDeck } from './library';
 import { renderDeck } from './presentation-model';
 import { current } from './profile-fs';
@@ -311,6 +312,7 @@ function buildFrames(
   return {
     stage,
     frames,
+    catalogs: { 'slide-options': getCatalog('slide-options'), 'handout-layouts': getCatalog('handout-layouts') },
     ...(pdfLayout && pdfLayout !== 'slides' ? { pdfLayout } : {}),
   };
 }

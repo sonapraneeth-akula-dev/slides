@@ -6,7 +6,7 @@ import { setMaster, setSlideTransition } from '../src/source-edit';
 import { computeStageTransition } from '../src/stage-view';
 
 describe('Slide Transition Presets (B-01)', () => {
-  test.each(transitionPresets)('compiles and projects master and per-slide transition "%s"', preset => {
+  test.each([...transitionPresets])('compiles and projects master and per-slide transition "%s"', preset => {
     const source = [
       '---',
       'slides:',

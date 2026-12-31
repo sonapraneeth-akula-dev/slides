@@ -26,6 +26,7 @@ export default defineConfig({
       ...(apiOrigin ? {
         strictPort: true,
         proxy: {
+          '/data/': { target: apiOrigin, changeOrigin: true },
           '/api/': {
             target: apiOrigin,
             changeOrigin: true,

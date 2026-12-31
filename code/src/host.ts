@@ -12,6 +12,7 @@ import { clearSavedTalkMarks, createTalk, endTalk, event, getOwnTalk, getTalk, l
 import { exportDeckArtifact, exportTalkArtifact, type ExportFormat, type ExportOptions } from './export';
 import { normalizeExportPassphrase } from './encrypted-export';
 import { isValidPdfLayout } from './handouts';
+import { catalogSnapshot, catalogStamp, catalogUrl } from './runtime-data';
 import { presenterSession, publicSnapshot, renderDeck } from './presentation-model';
 import { extractImportableSlides, importSlideBlocksIntoSource, rewriteSlideBlockAssets } from './reuse-slides';
 import { hasUiAssets, readFeatureTourBundle, readLeakMonShowcaseBundle, readPublicDistAsset } from './runtime-assets';
@@ -255,6 +256,12 @@ function ownerRouter(port: number, options?: RouterOptions) {
         throw new LibraryError(403, 'Invalid host or origin');
       }
       const path = url.pathname;
+      if (path === catalogUrl && (request.method === 'GET' || request.method === 'HEAD')) {
+        const etag = `"${Bun.hash(catalogStamp()).toString(36)}"`;
+        const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache', ETag: etag, 'X-Content-Type-Options': 'nosniff' };
+        if (request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
+        return new Response(request.method === 'HEAD' ? null : JSON.stringify(catalogSnapshot()), { headers });
+      }
       if (path === sampleImageUrl && (request.method === 'GET' || request.method === 'HEAD')) {
         rejectCrossSite(request);
         return await sampleImageResponse(request.method);

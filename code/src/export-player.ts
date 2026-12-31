@@ -2,6 +2,7 @@ import { chunkHandoutPages, resolvePdfLayout, type PdfLayout } from './handouts'
 import { resolveAutoAdvanceDuration } from './kiosk';
 import { markdown, renderInk, renderStage, type Slide, type Stage, type Stroke } from './render';
 import { resolveAspectRatio, resolveTransition } from './slide-options';
+import { applyCatalogs, type CatalogName } from './runtime-data';
 
 export interface ExportFrame {
   slide: Slide;
@@ -14,6 +15,8 @@ export interface ExportDocumentData {
   stage: Stage;
   frames: ExportFrame[];
   pdfLayout?: PdfLayout;
+  /** Catalog snapshot taken at export time so the standalone file never needs /data. */
+  catalogs?: Partial<Record<CatalogName, unknown>>;
 }
 
 const svgNs = 'http://www.w3.org/2000/svg';
@@ -41,6 +44,7 @@ async function renderAll(): Promise<void> {
     return;
   }
   const data = JSON.parse(payloadEl.textContent) as ExportDocumentData;
+  if (data.catalogs) applyCatalogs(data.catalogs);
   const ratioSpec = resolveAspectRatio(data.stage.master?.aspectRatio);
   deckHost.replaceChildren();
   if (data.pdfLayout && data.pdfLayout !== 'slides') {
